@@ -327,10 +327,14 @@ const pages = {
       }));
       const tray = ui.editing ? `<div class="tray"><p>Tik om toe te voegen, sleep om te verplaatsen.</p><div class="chips">${
         (await availableWidgets(widgets.map(widget => widget.type))).map(([type, label]) => `<button class="chip" data-act="addWidget" data-type="${type}">＋ ${esc(label)}</button>`).join('')}</div></div>` : '';
+      const empty = await isEmpty();
+      const offerBackupFile = !empty && backup.supportsFile && !await backup.linkedFile();
       return `${head(`${formatDate(today(), { weekday: 'long', day: 'numeric', month: 'long' })}<small>week ${isoWeek(today())}</small>`,
         `<button class="quiet" data-act="toggleEditing">${ui.editing ? 'Klaar' : 'Indelen'}</button>`)}
-        ${await isEmpty() ? `<section class="card"><header><h2>Kompas is leeg</h2></header><p>Heb je een back-up? Kies het nieuwste bestand uit je downloads.</p>
+        ${empty ? `<section class="card"><header><h2>Kompas is leeg</h2></header><p>Heb je een back-up? Kies het nieuwste bestand uit je downloads.</p>
           <div class="actions"><button class="primary" data-act="pickBackup">Back-up terugzetten</button></div></section>` : ''}
+        ${offerBackupFile ? `<section class="card"><header><h2>Back-up</h2></header><p>Kies één keer waar je back-up komt. Daarna werkt Kompas dat bestand vanzelf bij.</p>
+          <div class="actions"><button class="primary" data-act="createBackupFile">Plaats kiezen</button></div></section>` : ''}
         ${tray}<div id="widgets" class="widgets ${ui.editing ? 'editing' : ''}">${cards.join('') || '<p class="empty">Leeg startscherm. Kies Indelen om widgets te plaatsen.</p>'}</div>`;
     },
     ready() {
@@ -396,8 +400,8 @@ const pages = {
       return `${head('Instellingen')}
         ${section('Categorieën', 'editCategory', '', `<div class="chips">${(await categories()).map(row =>
           `<button class="chip" style="--hue:${row.hue}" data-act="editCategory" data-id="${row.id}">${esc(row.name)}</button>`).join('') || '<p class="empty">Categorieën gelden voor taken en notities.</p>'}</div>`)}
-        <section class="card"><header><h2>Back-up</h2></header><p>Je gegevens staan alleen op dit toestel. Bewaar af en toe een kopie op een andere plek: ${window.Capacitor ? 'de app verwijderen' : 'browsergegevens wissen'} wist ook je gegevens.</p>
-          ${window.Capacitor ? '' : await backupStatus()}
+        <section class="card"><header><h2>Back-up</h2></header><p>Je gegevens staan alleen op dit toestel. Bewaar af en toe een kopie op een andere plek: browsergegevens wissen wist ook je gegevens.</p>
+          ${await backupStatus()}
           <div class="actions"><button class="primary" data-act="exportBackup">Back-up bewaren</button><button class="button" data-act="pickBackup">Back-up terugzetten</button></div></section>
         ${archived.length ? `<section class="card"><header><h2>Gearchiveerd</h2></header><p>Tik om terug te halen.</p><div class="chips">${archived.map(row =>
           `<button class="chip" data-act="restoreActivity" data-id="${row.id}">${esc(row.name)}</button>`).join('')}</div></section>` : ''}`;
@@ -776,17 +780,25 @@ const actions = {
 
   pickBackup: () => $('#import').click(),
   async exportBackup() {
-    const bytes = await db.exportFile();
-    if (window.Capacitor) return shareBackup(bytes);
-    backup.download(bytes, `kompas-${today()}.sqlite`);
+    backup.download(await db.exportFile(), `kompas-${today()}.sqlite`);
     render();
   },
   setupBackupFile() {
     sheet('Vast back-upbestand', `<p>Kompas werkt dit bestand bij na elke wijziging.</p>
-      <p>1. Heb je nog geen back-upbestand, bewaar er dan eerst een.</p><button type="button" class="button" data-act="downloadBackupFile">Bestand bewaren</button>
-      <p>2. Kies daarna dat bestand.</p><button type="button" class="button" data-act="chooseBackupFile">Bestand kiezen</button>`);
+      <div class="actions"><button type="button" class="button" data-act="createBackupFile">Nieuw bestand</button>
+      <button type="button" class="button" data-act="chooseBackupFile">Bestaand bestand</button></div>`);
   },
-  downloadBackupFile: async () => backup.download(await db.exportFile(), 'kompas-backup.sqlite'),
+  async createBackupFile() {
+    try {
+      chosenFile = await window.showSaveFilePicker({ suggestedName: 'kompas-backup.sqlite' });
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      throw error;
+    }
+    await useChosenFile();
+    dialog.close();
+    await render();
+  },
   async chooseBackupFile() {
     try {
       [chosenFile] = await window.showOpenFilePicker();
@@ -812,30 +824,6 @@ async function useChosenFile() {
   await backup.linkFile(chosenFile);
   await backup.writeFile();
   toast('Back-up wordt voortaan bijgewerkt');
-}
-
-const base64 = bytes => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result.split(',')[1]);
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(new Blob([bytes]));
-});
-
-async function shareBackup(bytes) {
-  const time = new Date().toTimeString().slice(0, 8).replaceAll(':', '');
-  const { uri } = await Capacitor.nativePromise('Filesystem', 'writeFile', {
-    path: `Kompas/kompas-${today()}-${time}.sqlite`, directory: 'DOCUMENTS', data: await base64(bytes), recursive: true,
-  });
-  toast('Bewaard in Documenten/Kompas');
-  await Capacitor.nativePromise('Share', 'share', { files: [uri] }).catch(error => {
-    if (!/cancel/i.test(error.message)) throw error;
-  });
-}
-
-function goBack({ canGoBack }) {
-  if (dialog.open) dialog.close();
-  else if (canGoBack) history.back();
-  else Capacitor.nativePromise('App', 'minimizeApp', {});
 }
 
 function toggleMeasured() {
@@ -966,7 +954,7 @@ document.addEventListener('visibilitychange', () => {
     guard(backup.writePending());
   } else if (!dialog.open && shownPage) {
     guard(render());
-    if (!window.Capacitor) guard(backup.downloadIfOutdated(today()));
+    guard(backup.downloadIfOutdated(today()));
   }
 });
 
@@ -999,10 +987,6 @@ async function start() {
   }
   await render();
   navigator.storage.persist();
-  if (window.Capacitor) {
-    Capacitor.addListener('App', 'backButton', goBack);
-    return;
-  }
   navigator.serviceWorker.register('sw.js');
   backup.start(error => toast(`Back-up mislukt: ${error.message}`));
   guard(backup.downloadIfOutdated(today()));
