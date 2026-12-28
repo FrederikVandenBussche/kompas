@@ -229,6 +229,12 @@ async function searchNotes(text) {
 const emptyAdd = (text, act, data = '') => `<p class="empty">${text} <button class="link" data-act="${act}" ${data}>Toevoegen</button></p>`;
 const openTasks = (where, params) => db.all(`${TASK_SELECT} WHERE b.is_done = 0 AND ${where} ORDER BY t.due IS NULL, t.due, b.position, t.position, t.id`, params);
 
+async function isEmpty() {
+  const tables = ['task', 'log', 'note', 'highlight', 'goal', 'category', 'completion'];
+  const { filled } = await db.one(`SELECT ${tables.map(table => `EXISTS (SELECT 1 FROM ${table})`).join(' OR ')} AS filled`);
+  return !filled;
+}
+
 async function backupStatus() {
   const last = backup.lastBackup();
   const moment = last ? new Date(last).toLocaleString('nl-BE', { dateStyle: 'medium', timeStyle: 'short' }) : 'nog geen';
@@ -323,6 +329,8 @@ const pages = {
         (await availableWidgets(widgets.map(widget => widget.type))).map(([type, label]) => `<button class="chip" data-act="addWidget" data-type="${type}">＋ ${esc(label)}</button>`).join('')}</div></div>` : '';
       return `${head(`${formatDate(today(), { weekday: 'long', day: 'numeric', month: 'long' })}<small>week ${isoWeek(today())}</small>`,
         `<button class="quiet" data-act="toggleEditing">${ui.editing ? 'Klaar' : 'Indelen'}</button>`)}
+        ${await isEmpty() ? `<section class="card"><header><h2>Kompas is leeg</h2></header><p>Heb je een back-up? Kies het nieuwste bestand uit je downloads.</p>
+          <div class="actions"><button class="primary" data-act="pickBackup">Back-up terugzetten</button></div></section>` : ''}
         ${tray}<div id="widgets" class="widgets ${ui.editing ? 'editing' : ''}">${cards.join('') || '<p class="empty">Leeg startscherm. Kies Indelen om widgets te plaatsen.</p>'}</div>`;
     },
     ready() {
@@ -942,7 +950,7 @@ document.addEventListener('input', event => {
 document.addEventListener('change', event => {
   if (event.target.name === 'activity_id') toggleMeasured();
   if (event.target.id === 'import' && event.target.files.length) {
-    confirmImport(event.target.files[0]);
+    guard(restoreFile(event.target.files[0]));
     event.target.value = '';
   }
 });
@@ -961,6 +969,13 @@ document.addEventListener('visibilitychange', () => {
     if (!window.Capacitor) guard(backup.downloadIfOutdated(today()));
   }
 });
+
+async function restoreFile(file) {
+  if (!await isEmpty()) return confirmImport(file);
+  await db.importFile(new Uint8Array(await file.arrayBuffer()));
+  toast('Back-up teruggezet');
+  await render();
+}
 
 function confirmImport(file) {
   sheet('Back-up terugzetten?', `<p>Alles in de app wordt vervangen door <strong>${esc(file.name)}</strong>.</p>`, {
