@@ -25,6 +25,7 @@ const WIN_STEEPNESS = 6;
 const WON = ['Attacked', 'Mugged', 'Hospitalized', 'Arrested', 'Looted', 'Bounty', 'Special'];
 const LOST = ['Lost', 'Stalemate', 'Timeout', 'Escape'];
 const SHIFT_SPREAD = 0.5;
+export const MAX_FAIR_FIGHT = 3;
 
 function winProbability(fairFight, shift) {
   const strengthRatio = Math.max(0, fairFight - 1) * 3 / 8;
@@ -34,6 +35,22 @@ function winProbability(fairFight, shift) {
 
 export const winChance = (fairFight, shift = 0) =>
   fairFight == null ? null : Math.round(winProbability(fairFight, shift) * 100);
+
+export function ownRecords(attacks) {
+  const records = new Map();
+  for (const { defender, result, modifiers } of attacks) {
+    const won = WON.includes(result);
+    if (!won && !LOST.includes(result)) continue;
+    const record = records.get(defender.id) ?? { won: 0, fights: 0, fairFight: null };
+    record.fights++;
+    if (won) {
+      record.won++;
+      record.fairFight ??= modifiers.fair_fight;
+    }
+    records.set(defender.id, record);
+  }
+  return records;
+}
 
 export function learnFromAttacks(attacks, fairFights) {
   const fights = attacks

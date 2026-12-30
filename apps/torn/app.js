@@ -1,6 +1,6 @@
 import { esc, num } from '../shared/format.js';
 import * as api from './api.js';
-import { COUNTRIES, MODES, learnFromAttacks, planAbroad, planTrip, winChance } from './calc.js';
+import { COUNTRIES, MAX_FAIR_FIGHT, MODES, learnFromAttacks, ownRecords, planAbroad, planTrip, winChance } from './calc.js';
 
 const $ = selector => document.querySelector(selector);
 const money = value => value == null ? '–' : `${value < 0 ? '-' : ''}$${num(Math.round(Math.abs(value)))}`;
@@ -29,20 +29,20 @@ function sortMembers(rows) {
   });
 }
 
-function memberHtml({ id, name, level, status, last_action, chance, stats }) {
+function memberHtml({ id, name, level, status, last_action, chance, atMost, stats, record }) {
   const left = status.until ? minutesUntil(status.until) : 0;
   return `<article class="card member">
     <a href="https://www.torn.com/profiles.php?XID=${Number(id)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>
     <span class="gain">Level ${num(level)}</span>
     <span>${esc(status.description)}<small>${esc(last_action.status)}${left > 0 ? `, nog ${duration(left)}` : ''}</small></span>
-    <span class="gain">${chance == null ? '' : `<strong>${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}</span></article>`;
+    <span class="gain">${chance == null ? '' : `<strong>${atMost ? 'hoogstens ' : ''}${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}${record ? `<small>${record.won} van ${record.fights} gewonnen</small>` : ''}</span></article>`;
 }
 
 const luggage = purchases => purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>');
 
 const arrivalText = flightMinutes => `aankomst om ${clock(Date.now() / 1000 + flightMinutes * 60)} als je nu vertrekt`;
 
-const TRIP_ORDERS = { perHour: 'per uur', profit: 'per reis' };
+const TRIP_ORDERS = { profit: 'per reis', perHour: 'per uur' };
 
 const offerHtml = ({ name, profit, quantity, expected, restock, cost, revenue, max }) => `<li>
   <span><strong>${esc(name)}</strong><small>inkoop ${money(cost)}, verkoop ${money(revenue)}</small>
@@ -100,7 +100,7 @@ const MAX_SNAPSHOTS = 20;
 let market;
 let learned;
 let onlyAttackable = true;
-let tripOrder = 'perHour';
+let tripOrder = 'profit';
 let abroad = '';
 const soldOut = new Set();
 
@@ -128,8 +128,7 @@ async function scout(key, ids) {
   return new Map(stats.map(player => [player.player_id, player]));
 }
 
-async function learn(key) {
-  const attacks = await api.ownAttacks(settings.attackKey.value.trim());
+async function learn(key, attacks) {
   const ids = [...new Set(attacks.map(attack => attack.defender.id))];
   if (!ids.length) return { shift: 0, count: 0 };
   const players = await scout(key, ids);
@@ -139,23 +138,38 @@ async function learn(key) {
 async function showFaction(key, faction) {
   $('#matches').innerHTML = '';
   const members = await api.factionMembers(key, faction.id);
+  const attackKey = settings.attackKey.value.trim();
+  let attacks = [];
+  if (attackKey && members.length) {
+    try {
+      attacks = await api.ownAttacks(attackKey);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+  const records = ownRecords(attacks);
   let scouted = new Map();
   if (settings.scouter.checked && members.length) {
     try {
       scouted = await scout(key, members.map(member => member.id));
-      if (settings.attackKey.value.trim()) learned ??= await learn(key);
+      if (attacks.length) learned ??= await learn(key, attacks);
     } catch (error) {
       showError(error.message);
     }
   }
   const rows = members.map(member => {
     const stats = scouted.get(member.id);
-    return { ...member, stats: stats?.bs_estimate, chance: winChance(stats?.fair_fight, learned?.shift) };
+    const record = records.get(member.id);
+    const fairFight = stats?.fair_fight ?? record?.fairFight;
+    return {
+      ...member, record, stats: stats?.bs_estimate, chance: winChance(fairFight, learned?.shift),
+      atMost: stats?.fair_fight == null && fairFight >= MAX_FAIR_FIGHT,
+    };
   });
   $('#members').innerHTML = `<h2>${esc(faction.name)} (${rows.length} leden)</h2>
     <div class="bar"><label class="switch"><input type="checkbox" ${onlyAttackable ? 'checked' : ''}><span>Alleen nu aanvalbaar</span></label>
     <button type="button" class="primary">Ververs</button></div>
-    ${scouted.size ? '<small>Slaagkans en battle stats zijn schattingen.</small>' : ''}
+    ${rows.some(row => row.chance != null) ? '<small>Slaagkans en battle stats zijn schattingen.</small>' : ''}
     ${learned ? `<small>Slaagkans bijgesteld met ${learned.count} eigen gevechten.</small>` : ''}
     <div id="member-orders" class="segments"></div><div id="member-cards" class="cards"></div>`;
   const showRows = () => {
@@ -209,7 +223,8 @@ function showTrips() {
 }
 
 function showPage() {
-  const page = location.hash === '#reizen' ? 'reizen' : 'war';
+  const page = (location.hash || localStorage.getItem('torn:page')) === '#reizen' ? 'reizen' : 'war';
+  localStorage.setItem('torn:page', `#${page}`);
   document.querySelectorAll('section').forEach(section => { section.hidden = section.id !== page; });
   document.querySelectorAll('.tabs a').forEach(link => link.toggleAttribute('aria-current', link.hash === `#${page}`));
   showError();

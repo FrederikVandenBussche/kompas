@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { learnFromAttacks, planAbroad, planTrip, winChance } from '../../apps/torn/calc.js';
+import { learnFromAttacks, ownRecords, planAbroad, planTrip, winChance } from '../../apps/torn/calc.js';
 
 const item = (id, market_price, is_tradable = true) => ({ id, name: `item ${id}`, is_tradable, value: { market_price } });
 const stock = (id, quantity, cost) => ({ id, name: `item ${id}`, quantity, cost });
@@ -136,6 +136,15 @@ test('eigen gevechten verschuiven de slaagkans, en een onderbroken aanval telt n
   assert.ok(winChance(evenlyMatched, learn(fights('Hospitalized', 20)).shift) > 75);
   assert.ok(winChance(evenlyMatched, learn(fights('Lost', 20)).shift) < 25);
   assert.deepEqual(learn(fights('Interrupted', 20)), { shift: 0, count: 0 });
+});
+
+test('je eigen gevechten geven per tegenstander de score en de fair fight van je laatste overwinning', () => {
+  const fight = (id, result, fair_fight) => ({ defender: { id }, result, modifiers: { fair_fight } });
+  const records = ownRecords([
+    fight(1, 'Lost', 1), fight(1, 'Mugged', 2.5), fight(1, 'Hospitalized', 2), fight(1, 'Interrupted', 1), fight(2, 'Lost', 1),
+  ]);
+  assert.deepEqual(records.get(1), { won: 2, fights: 3, fairFight: 2.5 });
+  assert.deepEqual(records.get(2), { won: 0, fights: 1, fairFight: null });
 });
 
 test('met een krap budget winnen twee goedkopere stuks van één duur stuk', () => {

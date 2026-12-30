@@ -42,7 +42,7 @@ const mockApis = () => {
     '/v2/faction/search': { search: [{ id: 7, name: 'Zeven', members: 3 }, { id: 8, name: 'Zevenbergen', members: 1 }] },
     '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }, { id: 1, name: 'Dure Bloem', is_tradable: true, value: { market_price: 400 } }] },
     '/api/v1/get-stats': [{ player_id: 1, fair_fight: 1.5, bs_estimate: 1000 }, { player_id: 2, fair_fight: 9, bs_estimate: 900000 }, { player_id: 3, fair_fight: null, bs_estimate: null }],
-    '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost' })) },
+    '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost', modifiers: { fair_fight: 1 } })) },
     '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000, nextRestock: new Date((now + 900) * 1000).toISOString() }, { id: 1, name: 'Dure Bloem', quantity: 5, cost: 500 }] }, jap: { update: now, stocks: [] } } },
   };
   window.requests = [];
@@ -93,6 +93,10 @@ await test('filter toont enkel wie nu aanvalbaar is en blijft staan na verversen
 await test('eigen gevechten stellen de slaagkans bij, en die sleutel gaat enkel naar Torn', `set('[name=attackKey]','eigen');await search('7');
   const chance=parseInt(chances()[names().indexOf('<b>An</b>')]);const sent=requests.filter(u=>u.searchParams.get('key')==='eigen').map(u=>u.host+u.pathname);
   return chance<99&&sent.join()==='api.torn.com/v2/user/attacks'&&$('#members').textContent.includes('30 eigen gevechten')||[chance,sent]`);
+await test('zonder FFScouter komt de slaagkans uit gewonnen gevechten, met een bovengrens als Torn de fair fight begrenst', `const fight=(id,result,fair_fight)=>({defender:{id},result,modifiers:{fair_fight}});
+  const saved=answers['/v2/user/attacks'];answers['/v2/user/attacks']={attacks:[fight(1,'Lost',1),fight(3,'Mugged',2),fight(2,'Attacked',3)]};
+  set('[name=scouter]',false);order('level');await search('7');const shown=chances();const lost=$('#members .member').textContent;
+  answers['/v2/user/attacks']=saved;set('[name=scouter]',true);await search('7');return shown.join()==='–,99% kans,hoogstens 85% kans'&&lost.includes('0 van 1 gewonnen')||[shown,lost]`);
 await shot('factie');
 await test('exacte naam opent meteen, een deel van de naam geeft een keuze', `await search('zeven');const direct=names().length===3;
   await search('zev');const choices=[...document.querySelectorAll('#matches button')];choices[1].click();await wait();return direct&&choices.length===2&&choices[1].textContent==='Zevenbergen [8], 1 leden'&&names().join()==='Di'`);
@@ -100,7 +104,7 @@ await test('foute sleutel en geen netwerk geven een duidelijke melding', `set('[
   set('[name=key]','geheim');window.offline=true;await search('7');const offline=$('#error').textContent;window.offline=false;return wrong==='Torn: Incorrect key'&&offline.includes('niet bereikbaar')&&!$('main').inert||[wrong,offline]`);
 const trips = "const digits=e=>e.textContent.replace(/\\D/g,'');const best=()=>$('#trips .trip');const gain=()=>digits(best().querySelector('.gain strong'));";
 await test('reisplanner zet de beste bestemming bovenaan en rekent opnieuw bij een andere capaciteit', trips + `location.hash='reizen';await wait();set('[name=fee]',false);$('#travel').requestSubmit();await wait();
-  const country=best().querySelector('strong').textContent;const perHour=gain();$('[data-order=profit]').click();const first=gain();set('[name=capacity]',10);const second=gain();
+  const country=best().querySelector('strong').textContent;const first=gain();$('[data-order=perHour]').click();const perHour=gain();$('[data-order=profit]').click();set('[name=capacity]',10);const second=gain();
   return country==='Mexico'&&perHour==='112200'&&first==='97240'&&second==='197240'||[country,perHour,first,second,$('#error').textContent]`);
 await test('reisplanner toont het totaal dat je nodig hebt, opgesplitst in cash en vliegticket', trips + `const needed=best().querySelector('.needed');const split=needed.previousElementSibling.querySelector('small').textContent;
   return digits(needed)==='102760'&&split.replace(/[^\\d+]/g,'')==='100000+2760'||[needed.textContent,split]`);
@@ -139,6 +143,7 @@ await cdp('Page.navigate', { url: `http://localhost:${PORT}/` });
 await sleep(2000);
 await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/` });
 await sleep(800);
+await test('de laatst geopende tab staat weer open', `const travel=location.hash===''&&!$('#reizen').hidden;location.hash='war';await wait();return travel&&localStorage.getItem('torn:page')==='#war'`);
 await test('Kompas bewaart geen bestanden van Torn', `const kept=(await (await caches.open('kompas')).keys()).map(r=>new URL(r.url).pathname);
   return Boolean(navigator.serviceWorker.controller)&&kept.includes('/shared/base.css')&&!kept.some(p=>p.startsWith('/torn/'))||kept`);
 let version = 0;
