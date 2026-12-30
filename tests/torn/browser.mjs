@@ -99,6 +99,7 @@ await test('foute sleutel en geen netwerk geven een duidelijke melding', `set('[
 await test('reisplanner toont de beste bestemming en rekent opnieuw bij een andere capaciteit', `location.hash='reizen';await wait();set('[name=fee]',false);$('#travel').requestSubmit();await wait();
   const first=column('#trips .table',1)[0];set('[name=capacity]',10);const second=column('#trips .table',1)[0];
   return first.replace(/\\D/g,'')==='97240'&&second.replace(/\\D/g,'')==='197240'||[first,second,$('#error').textContent]`);
+await test('reisplanner toont hoeveel cash je meeneemt, met reiskosten', `const cash=column('#trips .table',6)[0];return cash.replace(/\\D/g,'')==='102760'||cash`);
 await test('tweede berekening schat de voorraad bij aankomst', `const mex=answers['/api/travel'].stocks.mex;mex.update+=300;mex.stocks[0].quantity=39;$('#travel').requestSubmit();await wait();
   const row=document.querySelectorAll('#trips .result')[1].querySelector('tbody tr');return row.cells[5].innerText==='39'&&['33','34'].includes(row.cells[6].innerText)||row.innerText`);
 await shot('reizen');

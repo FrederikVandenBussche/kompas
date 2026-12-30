@@ -31,6 +31,27 @@ test('de koffer wordt gevuld met het winstgevendste artikel, daarna met het volg
   assert.equal(trip.minutes, 52);
 });
 
+test('de cash dekt de reis en de duurste van de eerste en de tweede keuze', () => {
+  const items = [item(1, 9000), item(2, 7000)];
+  const dearFallback = plan([stock(1, 50, 1000), stock(2, 50, 3000)], items);
+  assert.deepEqual(bought(dearFallback), [['item 1', 10]]);
+  assert.deepEqual(dearFallback.fallback.map(({ name, count }) => [name, count]), [['item 2', 10]]);
+  assert.equal(dearFallback.cash, 2760 + 10 * 3000);
+  const cheapFallback = plan([stock(1, 50, 1000), stock(2, 50, 500)], items);
+  assert.equal(cheapFallback.cash, 2760 + 10 * 1000);
+});
+
+test('met een budget past ook de tweede keuze in de cash die je hebt', () => {
+  const trip = plan([stock(1, 50, 1000), stock(2, 50, 3000)], [item(1, 9000), item(2, 7000)], { budget: 14760 });
+  assert.deepEqual(trip.fallback.map(({ count }) => count), [4]);
+  assert.equal(trip.cash, 14760);
+});
+
+test('een businessticket koop je vooraf en zit niet in de cash', () => {
+  const ticket = { ...item(9, 5_000_000), name: 'Business Class Ticket' };
+  assert.equal(plan([stock(1, 50, 1000)], [item(1, 9000), ticket], { mode: 'business' }).cash, 10 * 1000);
+});
+
 test('verlies, uitverkocht en niet verhandelbaar worden overgeslagen', () => {
   const trip = plan([stock(1, 5, 100), stock(2, 0, 100), stock(3, 5, 100)], [item(1, 90), item(2, 900), item(3, 900, false)]);
   assert.deepEqual(bought(trip), []);

@@ -49,12 +49,16 @@ const MEMBER_COLUMNS = [
   { label: 'Status', value: row => row.status.state === 'Okay' ? 0 : row.status.until ?? Infinity, html: statusHtml },
 ];
 
+const luggage = purchases => purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>');
+
 const TRIP_COLUMNS = [
   { label: 'Bestemming', value: row => row.country, html: row => `${esc(row.country)}<small>voorraad ${duration(-minutesUntil(row.update))} oud</small>` },
   { label: 'Winst', value: row => row.profit, html: row => money(row.profit), descending: true },
   { label: 'Winst per uur', value: row => row.perHour, html: row => money(row.perHour), descending: true },
   { label: 'Heen en terug', value: row => row.minutes, html: row => duration(row.minutes) },
-  { label: 'Kopen', html: row => row.purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>') || 'Niets winstgevends' },
+  { label: 'Kopen', html: row => luggage(row.purchases) || 'Niets winstgevends' },
+  { label: 'Als dat op is', html: row => luggage(row.fallback) || '–' },
+  { label: 'Cash meenemen', value: row => row.cash, html: row => money(row.cash) },
   { label: 'Inkoop', value: row => row.cost, html: row => money(row.cost) },
   { label: 'Verkoop', value: row => row.revenue, html: row => money(row.revenue), descending: true },
   { label: 'Reiskosten', value: row => row.fare, html: row => money(row.fare) },
