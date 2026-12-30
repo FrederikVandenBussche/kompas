@@ -1,6 +1,6 @@
 import { esc, num } from '../shared/format.js';
 import * as api from './api.js';
-import { COUNTRIES, MODES, learnFromAttacks, planTrip, winChance } from './calc.js';
+import { COUNTRIES, MODES, learnFromAttacks, planAbroad, planTrip, winChance } from './calc.js';
 
 const $ = selector => document.querySelector(selector);
 const money = value => value == null ? '–' : `${value < 0 ? '-' : ''}$${num(Math.round(Math.abs(value)))}`;
@@ -62,7 +62,34 @@ function tripHtml(trip) {
     <dl><dt>Als dat op is</dt><dd>${luggage(trip.fallback) || '–'}</dd>
       <dt>Inkoop</dt><dd>${money(trip.cost)}</dd><dt>Verkoop</dt><dd>${money(trip.revenue)}</dd>
       <dt>Vliegticket</dt><dd>${money(trip.fare)}</dd><dt>Voorraad gemeten</dt><dd>${duration(-minutesUntil(trip.update))} geleden</dd></dl>
+    <button type="button" class="button-soft" data-abroad="${trip.code}">Ik ben hier, wat koop ik nu?</button>
     <ul>${trip.offers.toSorted((a, b) => b.profit - a.profit).map(offerHtml).join('')}</ul></details>`;
+}
+
+function adviceHtml({ purchases, profit, wait, shouldWait }, newTripPerHour) {
+  const buy = purchases.length ? `<strong>${luggage(purchases)}</strong><small>${money(profit)} winst</small>` : '';
+  const comparison = wait && `Wachten tot ${clock(wait.until)} levert ${money(wait.extra)} extra op, ofwel ${money(wait.perHour)} per uur wachten. Een nieuwe reis brengt ${money(newTripPerHour)} per uur op.`;
+  if (shouldWait) {
+    return `<h3>Wacht tot ongeveer ${clock(wait.until)}</h3><strong>${luggage(wait.purchases)}</strong><small>${comparison}</small>
+      ${buy && `<small>Toch nu vertrekken? Koop dan:</small>${buy}`}`;
+  }
+  return `<h3>${buy ? 'Koop nu' : 'Koop niets en vlieg terug'}</h3>${buy || '<small>Alles met winst is op of te duur voor je budget.</small>'}
+    <small>${comparison ?? 'Er is geen aanvulling bekend waarop wachten meer oplevert.'}</small>`;
+}
+
+const articleHtml = ({ id, name, quantity, reported, restock, cost, revenue, profit }) => `<li class="${profit > 0 ? '' : 'loss'}">
+  <span><strong>${esc(name)}</strong><small>inkoop ${money(cost)}, verkoop ${money(revenue)}</small>
+    <small>${quantity ? `voorraad ${num(quantity)}` : `op${restock ? `, aanvulling rond ${clock(restock)}` : ', aanvulling onbekend'}`}</small></span>
+  <span class="gain"><strong>${money(profit)}</strong><small>${profit > 0 ? 'winst' : 'verlies'} per stuk</small></span>
+  ${reported && profit > 0 ? `<button type="button" class="button-soft" data-sold-out="${Number(id)}" aria-pressed="${!quantity}">${quantity ? 'Is op' : 'Toch niet op'}</button>` : ''}</li>`;
+
+function showAbroad(options, newTripPerHour) {
+  const stock = market.stocks[abroad];
+  const plan = planAbroad(stock, market.items, options, soldOut, newTripPerHour);
+  $('#trips').innerHTML = `<div class="bar"><h2>In ${esc(COUNTRIES[abroad].name)}</h2><button type="button" class="button-soft" data-abroad="">Alle bestemmingen</button></div>
+    <small>Voorraad van ${duration(-minutesUntil(stock.update))} geleden. Is iets intussen uitverkocht, tik dan op Is op. Je budget telt hier als de cash die je bij hebt.</small>
+    <div class="card abroad advice">${adviceHtml(plan, newTripPerHour)}</div>
+    <ul class="card abroad">${plan.articles.map(articleHtml).join('')}</ul>`;
 }
 
 const settings = $('#settings');
@@ -74,6 +101,8 @@ let market;
 let learned;
 let onlyAttackable = true;
 let tripOrder = 'perHour';
+let abroad = '';
+const soldOut = new Set();
 
 function showError(message = '') {
   $('#error').textContent = message;
@@ -171,6 +200,7 @@ function showTrips() {
   };
   const codes = Object.keys(COUNTRIES).filter(code => market.stocks[code]);
   const trips = codes.map(code => planTrip(code, market.stocks[code], market.history[code], market.items, options));
+  if (codes.includes(abroad)) return showAbroad(options, Math.max(0, ...trips.map(trip => trip.perHour)));
   const measured = codes.some(code => market.history[code].length > 1);
   $('#trips').innerHTML = `<h2>Beste bestemming</h2>
     <small>${measured ? 'De voorraad bij aankomst volgt uit de verkoop sinds je vorige berekeningen.' : 'Tik over enkele minuten opnieuw op Bereken: dan is te zien hoe snel de voorraad daalt.'}</small>
@@ -211,14 +241,21 @@ travel.onsubmit = event => {
   event.preventDefault();
   run(async key => {
     const [stocks, items] = await Promise.all([api.foreignStocks(), api.items(key)]);
+    if (stocks[abroad]?.update !== market?.stocks[abroad]?.update) soldOut.clear();
     market = { stocks, items, history: rememberStocks(stocks) };
     showTrips();
   });
 };
 $('#trips').onclick = event => {
-  const button = event.target.closest('[data-order]');
+  const button = event.target.closest('button');
   if (!button) return;
-  tripOrder = button.dataset.order;
+  const { order, abroad: country, soldOut: article } = button.dataset;
+  if (order) tripOrder = order;
+  if (country !== undefined) {
+    abroad = country;
+    soldOut.clear();
+  }
+  if (article && !soldOut.delete(Number(article))) soldOut.add(Number(article));
   showTrips();
 };
 travel.onchange = event => {

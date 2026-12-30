@@ -39,10 +39,10 @@ const mockApis = () => {
     '/v2/faction/7/members': { members: [member(1, '<b>An</b>', 5, 'Okay'), member(2, 'Bo', 90, 'Hospital', now + 600), member(3, 'Cy', 40, 'Okay')] },
     '/v2/faction/8/members': { members: [member(4, 'Di', 1, 'Okay')] },
     '/v2/faction/search': { search: [{ id: 7, name: 'Zeven', members: 3 }, { id: 8, name: 'Zevenbergen', members: 1 }] },
-    '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }] },
+    '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }, { id: 1, name: 'Dure Bloem', is_tradable: true, value: { market_price: 400 } }] },
     '/api/v1/get-stats': [{ player_id: 1, fair_fight: 1.5, bs_estimate: 1000 }, { player_id: 2, fair_fight: 9, bs_estimate: 900000 }, { player_id: 3, fair_fight: null, bs_estimate: null }],
     '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost' })) },
-    '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000 }] }, jap: { update: now, stocks: [] } } },
+    '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000, nextRestock: new Date((now + 900) * 1000).toISOString() }, { id: 1, name: 'Dure Bloem', quantity: 5, cost: 500 }] }, jap: { update: now, stocks: [] } } },
   };
   window.requests = [];
   window.answers = answers;
@@ -121,6 +121,11 @@ await js(helpers + `location.hash='reizen';await wait()`);
 await js(`document.querySelector('#trips .trip').open=true;document.querySelector('#trips').scrollIntoView()`);
 await test('geen horizontale overloop met een open bestemming', `await wait();return document.documentElement.scrollWidth<=innerWidth`);
 await shot('gsm-open');
+await test('ter plaatse: koopadvies, verlies gemarkeerd, en wachten als het beste op is', `$('#trips [data-abroad=mex]').click();const advice=()=>$('.advice').textContent;const first=advice();
+  const loss=$('#trips .loss').textContent;$('#trips [data-sold-out]').click();const second=advice();$('#trips').scrollIntoView();
+  return first.includes('Koop nu')&&first.includes('10× Jaguar Plushie')&&loss.includes('Dure Bloem')&&loss.includes('verlies')&&second.includes('Wacht tot ongeveer')&&document.documentElement.scrollWidth<=innerWidth||[first,loss,second]`);
+await shot('gsm-ter-plaatse');
+await test('ter plaatse: terug naar alle bestemmingen', `$('#trips [data-abroad=""]').click();return document.querySelectorAll('#trips .trip').length===2`);
 await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/#reizen` });
 await cdp('Page.reload');
 await sleep(800);

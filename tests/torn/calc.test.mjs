@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { learnFromAttacks, planTrip, winChance } from '../../apps/torn/calc.js';
+import { learnFromAttacks, planAbroad, planTrip, winChance } from '../../apps/torn/calc.js';
 
 const item = (id, market_price, is_tradable = true) => ({ id, name: `item ${id}`, is_tradable, value: { market_price } });
 const stock = (id, quantity, cost) => ({ id, name: `item ${id}`, quantity, cost });
@@ -51,6 +51,39 @@ test('met een budget past ook de tweede keuze met het vliegticket erbij', () => 
 test('een businessticket telt mee in het totaal dat je nodig hebt', () => {
   const ticket = { ...item(9, 5_000_000), name: 'Business Class Ticket' };
   assert.equal(plan([stock(1, 50, 1000)], [item(1, 9000), ticket], { mode: 'business' }).needed, 10 * 1000 + 5_000_000);
+});
+
+const NEW_TRIP_PER_HOUR = 100_000;
+const inMinutes = minutes => ({ nextRestock: new Date(minutes * 60000).toISOString() });
+const abroad = (stocks, items, { soldOut = [], ...options } = {}) =>
+  planAbroad({ stocks }, items, { capacity: 10, budget: Infinity, fee: false, now: 0, ...options }, new Set(soldOut), NEW_TRIP_PER_HOUR);
+
+test('ter plaatse schuift het advies naar het volgende artikel als het beste op is', () => {
+  const [stocks, items] = [[stock(1, 50, 100), stock(2, 50, 100)], [item(1, 5100), item(2, 1100)]];
+  assert.deepEqual(bought(abroad(stocks, items)), [['item 1', 10]]);
+  assert.deepEqual(bought(abroad(stocks, items, { soldOut: [1] })), [['item 2', 10]]);
+});
+
+test('ter plaatse staat een verlieslatend artikel in de lijst, maar nooit in het advies', () => {
+  const plan = abroad([stock(1, 50, 100)], [item(1, 90)]);
+  assert.equal(plan.articles[0].profit, -10);
+  assert.deepEqual(bought(plan), []);
+  assert.equal(plan.shouldWait, false);
+});
+
+test('wachten loont als het per uur meer opbrengt dan een nieuwe reis', () => {
+  const items = [item(1, 5100), item(2, 1100)];
+  const restockAfter = minutes => abroad([{ ...stock(1, 0, 100), ...inMinutes(minutes) }, stock(2, 50, 100)], items);
+  const soon = restockAfter(10);
+  assert.equal(soon.wait.extra, 10 * 5000 - 10 * 1000);
+  assert.equal(Math.round(soon.wait.perHour), 240_000);
+  assert.equal(soon.shouldWait, true);
+  assert.equal(restockAfter(60).shouldWait, false);
+});
+
+test('wachten op een artikel dat je niet kunt betalen heeft geen zin', () => {
+  const plan = abroad([{ ...stock(1, 0, 1000), ...inMinutes(10) }], [item(1, 9000)], { budget: 500 });
+  assert.equal(plan.wait, null);
 });
 
 test('verlies, uitverkocht en niet verhandelbaar worden overgeslagen', () => {

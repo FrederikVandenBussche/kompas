@@ -93,6 +93,33 @@ function bestLuggage(offers, capacity, money) {
   return best;
 }
 
+const sellingPrice = (item, fee) => item.value.market_price * (fee ? 1 - MARKET_FEE : 1);
+
+export function planAbroad({ stocks }, items, { capacity, budget, fee, now }, soldOut, newTripPerHour) {
+  const byId = new Map(items.map(item => [item.id, item]));
+  const articles = stocks.flatMap(({ id, name, quantity: reported, cost, nextRestock }) => {
+    const item = byId.get(id);
+    if (!item?.is_tradable || !item.value.market_price) return [];
+    const quantity = soldOut.has(id) ? 0 : reported;
+    const restockTime = Date.parse(nextRestock) / 1000;
+    const restock = !quantity && restockTime > now ? restockTime : null;
+    const affordable = Math.min(capacity, Math.floor(budget / cost));
+    return [{ id, name, quantity, reported, restock, cost, revenue: sellingPrice(item, fee), profit: sellingPrice(item, fee) - cost,
+      expected: quantity, max: Math.min(quantity, affordable), affordable }];
+  });
+  const profitable = articles.filter(({ profit }) => profit > 0);
+  const purchases = bestLuggage(profitable, capacity, budget);
+  const profit = total(purchases, 'profit');
+  const waits = profitable.filter(({ restock }) => restock).map(article => {
+    const restocked = { ...article, expected: capacity, max: article.affordable };
+    const later = bestLuggage(profitable.map(other => other === article ? restocked : other), capacity, budget);
+    const extra = total(later, 'profit') - profit;
+    return { until: article.restock, purchases: later, extra, perHour: extra / (article.restock - now) * 3600 };
+  });
+  const wait = waits.filter(({ extra }) => extra > 0).toSorted((a, b) => b.perHour - a.perHour)[0] ?? null;
+  return { articles: articles.toSorted((a, b) => b.profit - a.profit), purchases, profit, wait, shouldWait: Boolean(wait) && wait.perHour > newTripPerHour };
+}
+
 export function planTrip(code, { stocks, update }, snapshots, items, { mode: modeName, capacity, budget, fee, now }) {
   const country = COUNTRIES[code];
   const mode = MODES[modeName];
@@ -103,7 +130,7 @@ export function planTrip(code, { stocks, update }, snapshots, items, { mode: mod
   const offers = stocks.flatMap(({ id, name, quantity, cost, nextRestock }) => {
     const item = byId.get(id);
     if (!item?.is_tradable) return [];
-    const revenue = item.value.market_price * (fee ? 1 - MARKET_FEE : 1);
+    const revenue = sellingPrice(item, fee);
     const expected = Math.max(0, Math.floor(quantity - soldPerMinute(snapshots, id) * (arrival - update) / 60));
     const restockTime = Date.parse(nextRestock) / 1000;
     const restock = !quantity && restockTime > now && restockTime <= arrival ? restockTime : null;
@@ -117,7 +144,7 @@ export function planTrip(code, { stocks, update }, snapshots, items, { mode: mod
   const minutes = 2 * country.minutes * mode.time;
   const profit = total(purchases, 'profit') - fare;
   return {
-    country: country.name, update, offers, purchases, fallback, fare, minutes, profit,
+    code, country: country.name, update, offers, purchases, fallback, fare, minutes, profit,
     cash, needed: cash + fare,
     cost: total(purchases, 'cost'), revenue: total(purchases, 'revenue'), perHour: profit / minutes * 60,
   };

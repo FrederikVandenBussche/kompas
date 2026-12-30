@@ -111,6 +111,10 @@ falen de controles die daarvan afhangen; pas dan de datums in de test aan.
   voorraad bij aankomst is een schatting op basis van je berekeningen van de laatste 3 uur. `Totaal nodig`
   is het vliegticket plus de cash voor de duurste van twee aankopen: de eerste keuze of `Als dat op is`.
 
+- **Ter plaatse:** `Ik ben hier` bij een bestemming toont wat je nu best koopt en welke artikelen verlies geven. Het
+  advies is wachten als de extra winst per uur wachten hoger is dan de winst per uur van de beste nieuwe reis. Er wordt
+  aangenomen dat een aanvulling groot genoeg is om je koffer te vullen.
+
 ## Afspraken over Kompas
 
 - Rustig en eenvoudig, zo weinig mogelijk tikken, geen streaks of beloningen.
