@@ -1,27 +1,4 @@
-:root {
-  color-scheme: light dark;
-  --bg: light-dark(#f3f4f8, #11131a);
-  --surface: light-dark(#ffffff, #1a1d27);
-  --sunken: light-dark(#e9ebf2, #232734);
-  --line: light-dark(#dde0ea, #2b3040);
-  --ink: light-dark(#1b1f2e, #e8eaf3);
-  --muted: light-dark(#5d6378, #979db3);
-  --accent: light-dark(#3f55c9, #9db2ff);
-  --on-accent: light-dark(#ffffff, #11131a);
-  --danger: light-dark(#b3352f, #ff9a92);
-  --radius: 18px;
-  font: 16px/1.45 system-ui, sans-serif;
-}
-* { box-sizing: border-box; margin: 0; }
-[hidden] { display: none !important; }
-body { background: var(--bg); color: var(--ink); -webkit-tap-highlight-color: transparent; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button, .button { border: 0; background: none; cursor: pointer; padding: 0; text-align: left; touch-action: manipulation; }
-a { color: inherit; text-decoration: none; }
-ul { list-style: none; padding: 0; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-em { font-style: normal; color: var(--muted); font-weight: 400; font-size: .75em; margin-left: .25em; }
-small { color: var(--muted); font-size: .8rem; }
+@import url('shared/base.css');
 
 main { padding: calc(env(safe-area-inset-top) + 16px) 16px 110px; max-width: 1080px; margin: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }

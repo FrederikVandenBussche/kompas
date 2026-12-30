@@ -1,5 +1,6 @@
 import * as backup from './backup.js';
 import * as db from './db.js';
+import { esc, num, parseNum } from './shared/format.js';
 
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
@@ -26,10 +27,6 @@ const ICONS = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const esc = text => String(text ?? '').replace(/[&<>"']/g, char => ESCAPES[char]);
-const num = value => Number(value).toLocaleString('nl-BE', { maximumFractionDigits: 2 });
-const parseNum = text => Number(String(text).replace(',', '.'));
 const numberText = value => String(value ?? '').replace('.', ',');
 const amount = (value, activity) => activity.kind === 'check' ? `${num(value)}×` : `${num(value)} ${activity.unit}`;
 const amountParts = (value, minutes, activity) => [value || !minutes ? amount(value, activity) : '', minutes ? `${num(minutes)} min` : ''].filter(Boolean);

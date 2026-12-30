@@ -1,0 +1,119 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PORT = 5198;
+const DEBUG = 9398;
+const folder = mkdtempSync(join(tmpdir(), 'torn-test-'));
+console.log('screenshots:', folder);
+const server = spawn('node', [fileURLToPath(new URL('../../serve.mjs', import.meta.url)), String(PORT)], { stdio: 'ignore' });
+const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${join(folder, 'profile')}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+const stop = code => { chrome.kill(); server.kill(); process.exit(code); };
+setTimeout(() => { console.log('TIMEOUT'); stop(1); }, 50000).unref();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+let targets;
+while (!targets) { await sleep(150); targets = await fetch(`http://127.0.0.1:${DEBUG}/json`).then(r => r.json()).catch(() => null); }
+const socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
+await new Promise(resolve => { socket.onopen = resolve; });
+const pending = new Map();
+let fails = 0;
+socket.onmessage = ({ data }) => {
+  const message = JSON.parse(data);
+  if (message.id) pending.get(message.id)(message.result);
+  else if (message.method === 'Runtime.exceptionThrown') { fails++; console.log('PAGE EXC', message.params.exceptionDetails.exception?.description); }
+};
+const cdp = (method, params = {}) => new Promise(resolve => { const id = pending.size + 1; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params })); });
+const js = async code => {
+  const result = await cdp('Runtime.evaluate', { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true });
+  return result.exceptionDetails ? result.exceptionDetails.exception.description : result.result.value;
+};
+
+const mockApis = () => {
+  const now = Math.floor(Date.now() / 1000);
+  const member = (id, name, level, state, until = null) => ({ id, name, level, status: { state, description: state, until }, last_action: { status: 'Online' } });
+  const answers = {
+    '/v2/faction/7/basic': { basic: { id: 7, name: 'Zeven' } },
+    '/v2/faction/7/members': { members: [member(1, '<b>An</b>', 5, 'Okay'), member(2, 'Bo', 90, 'Hospital', now + 600), member(3, 'Cy', 40, 'Okay')] },
+    '/v2/faction/8/members': { members: [member(4, 'Di', 1, 'Okay')] },
+    '/v2/faction/search': { search: [{ id: 7, name: 'Zeven', members: 3 }, { id: 8, name: 'Zevenbergen', members: 1 }] },
+    '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }] },
+    '/api/v1/get-stats': [{ player_id: 1, fair_fight: 1.5, bs_estimate: 1000 }, { player_id: 2, fair_fight: 9, bs_estimate: 900000 }, { player_id: 3, fair_fight: null, bs_estimate: null }],
+    '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost' })) },
+    '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000 }] }, jap: { update: now, stocks: [] } } },
+  };
+  window.requests = [];
+  window.answers = answers;
+  window.fetch = async address => {
+    const url = new URL(address);
+    window.requests.push(url);
+    if (window.offline) throw new TypeError('Failed to fetch');
+    if (url.searchParams.get('key') === 'fout') return Response.json({ error: { code: 2, error: 'Incorrect key' } });
+    return Response.json(answers[url.pathname]);
+  };
+};
+const helpers = `const $=s=>document.querySelector(s);const wait=()=>new Promise(r=>setTimeout(r,150));
+  const set=(s,v)=>{const e=$(s);if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}))};
+  const search=async v=>{set('[name=faction]',v);$('#faction').requestSubmit();await wait()};
+  const column=(root,n)=>[...document.querySelectorAll(root+' tbody tr')].map(r=>r.cells[n].innerText);`;
+const test = async (name, code) => {
+  const result = await js(helpers + code);
+  if (result !== true) fails++;
+  console.log(result === true ? 'ok  ' : 'FAIL', name, result === true ? '' : JSON.stringify(result));
+};
+const shot = async name => {
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(folder, `${name}.png`), Buffer.from(data, 'base64'));
+};
+
+await cdp('Runtime.enable');
+await cdp('Page.enable');
+await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${mockApis})()` });
+await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/` });
+await sleep(1200);
+
+await test('zonder sleutel gaat er niets naar buiten', `await search('7');return requests.length===0`);
+await test('factie op ID toont de leden, hoogste level eerst, zonder FFScouter', `set('[name=key]','geheim');await search('7');
+  const names=column('#members',0);return names.join()==='Bo,Cy,<b>An</b>'&&column('#members',3).every(c=>c==='–')&&!requests.some(u=>u.host==='ffscouter.com')||[names,$('#error').textContent]`);
+await test('FFScouter vult battle stats en slaagkans aan', `set('[name=scouter]',true);await search('7');
+  const chance=column('#members',3);return chance.join()==='1%,–,99%'||chance`);
+await test('sorteren zet onbekende waarden altijd onderaan', `const click=async()=>{$('#members [data-column="3"]').click();await wait();return column('#members',0).join()};
+  const a=await click(),b=await click();return a==='<b>An</b>,Bo,Cy'&&b==='Bo,<b>An</b>,Cy'||[a,b]`);
+await test('sorteren op status zet aanvalbare spelers eerst', `$('#members [data-column="4"]').click();await wait();return column('#members',0).at(-1)==='Bo'`);
+await test('profielknop opent het echte profiel in een nieuw tabblad', `const a=$('#members td a');return /^https:\\/\\/www\\.torn\\.com\\/profiles\\.php\\?XID=[1-3]$/.test(a.href)&&a.target==='_blank'`);
+await test('filter toont enkel wie nu aanvalbaar is en blijft staan na verversen', `$('#members input').click();const a=column('#members',0);
+  $('#members .bar button').click();await wait();const b=column('#members',0);const ok=a.length===2&&!a.includes('Bo')&&b.join()===a.join();$('#members input').click();return ok&&column('#members',0).length===3||[a,b]`);
+await test('eigen gevechten stellen de slaagkans bij, en die sleutel gaat enkel naar Torn', `set('[name=attackKey]','eigen');await search('7');
+  const chance=parseInt(column('#members',3)[column('#members',0).indexOf('<b>An</b>')]);const sent=requests.filter(u=>u.searchParams.get('key')==='eigen').map(u=>u.host+u.pathname);
+  return chance<99&&sent.join()==='api.torn.com/v2/user/attacks'&&$('#members small').textContent.includes('30')||[chance,sent]`);
+await shot('factie');
+await test('exacte naam opent meteen, een deel van de naam geeft een keuze', `await search('zeven');const direct=column('#members',0).length===3;
+  await search('zev');const choices=[...document.querySelectorAll('#matches button')];choices[1].click();await wait();return direct&&choices.length===2&&choices[1].textContent==='Zevenbergen [8], 1 leden'&&column('#members',0).join()==='Di'`);
+await test('foute sleutel en geen netwerk geven een duidelijke melding', `set('[name=key]','fout');await search('7');const wrong=$('#error').textContent;
+  set('[name=key]','geheim');window.offline=true;await search('7');const offline=$('#error').textContent;window.offline=false;return wrong==='Torn: Incorrect key'&&offline.includes('niet bereikbaar')&&!$('main').inert||[wrong,offline]`);
+await test('reisplanner toont de beste bestemming en rekent opnieuw bij een andere capaciteit', `location.hash='reizen';await wait();set('[name=fee]',false);$('#travel').requestSubmit();await wait();
+  const first=column('#trips .table',1)[0];set('[name=capacity]',10);const second=column('#trips .table',1)[0];
+  return first.replace(/\\D/g,'')==='97240'&&second.replace(/\\D/g,'')==='197240'||[first,second,$('#error').textContent]`);
+await test('tweede berekening schat de voorraad bij aankomst', `const mex=answers['/api/travel'].stocks.mex;mex.update+=300;mex.stocks[0].quantity=39;$('#travel').requestSubmit();await wait();
+  const row=document.querySelectorAll('#trips .result')[1].querySelector('tbody tr');return row.cells[5].innerText==='39'&&['33','34'].includes(row.cells[6].innerText)||row.innerText`);
+await shot('reizen');
+await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+await test('geen horizontale overloop op 360 px', `await wait();return document.documentElement.scrollWidth<=innerWidth||document.documentElement.scrollWidth`);
+await shot('gsm');
+await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/#reizen` });
+await cdp('Page.reload');
+await sleep(800);
+await test('instellingen blijven bewaard', `return $('[name=key]').value==='geheim'&&$('[name=capacity]').value==='10'&&$('[name=scouter]').checked`);
+await test('Kompas en Torn hebben elk hun eigen adres', `const page=async p=>new DOMParser().parseFromString(await new Promise(r=>{const x=new XMLHttpRequest();x.onload=()=>r(x.responseText);x.open('GET',p);x.send()}),'text/html').title;
+  return (await page('/'))==='Kompas'&&(await page('/torn/'))==='Torn War Assistant'`);
+await cdp('Page.navigate', { url: `http://localhost:${PORT}/` });
+await sleep(2000);
+await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/` });
+await sleep(800);
+await test('Kompas bewaart geen bestanden van Torn', `const kept=(await (await caches.open('kompas')).keys()).map(r=>new URL(r.url).pathname);
+  return Boolean(navigator.serviceWorker.controller)&&kept.includes('/shared/base.css')&&!kept.some(p=>p.startsWith('/torn/'))||kept`);
+console.log('fails', fails);
+stop(fails ? 1 : 0);
