@@ -79,6 +79,9 @@ const MIGRATIONS = [`
   ALTER TABLE activity ADD COLUMN timed INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE log ADD COLUMN minutes REAL;
   UPDATE activity SET timed = 1 WHERE name IN ('Fietsen', 'Wandelen') AND kind = 'sum' AND unit = 'km';
+`, `
+  INSERT INTO activity (name, grp, kind, unit) SELECT 'Single leg stand', 'sport', 'sum', 's'
+    WHERE NOT EXISTS (SELECT 1 FROM activity WHERE name = 'Single leg stand' COLLATE NOCASE);
 `];
 
 let pool;
