@@ -21,6 +21,10 @@ export async function findFactions(key, text) {
 
 export const ownProfile = async key => (await torn(key, 'user/basic')).profile;
 
+export const ownBars = async key => (await torn(key, 'user/bars')).bars;
+
+export const playerLife = async (key, id) => (await torn(key, `user/${id}/profile`)).profile.life;
+
 export const factionMembers = async (key, id) =>
   (await torn(key, `faction/${id}/members`, { striptags: 'true' })).members;
 

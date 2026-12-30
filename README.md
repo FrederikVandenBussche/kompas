@@ -103,8 +103,8 @@ falen de controles die daarvan afhangen; pas dan de datums in de test aan.
   (`localStorage`), nooit in de code.
 - **Battle stats en slaagkans** zijn schattingen op basis van FFScouter. Registreer je sleutel eerst op
   ffscouter.com.
-- **Eigen gevechten:** met een tweede sleutel (`Limited Access`, alleen naar Torn) schuift de slaagkans mee
-  met je laatste 100 aanvallen. Zonder FFScouter komt de slaagkans uit de fair fight van je
+- **Eigen gevechten:** met een tweede sleutel (`Limited Access`, alleen naar Torn) zie je je leven en energie,
+  en schuift de slaagkans mee met je laatste 100 aanvallen. Zonder FFScouter komt de slaagkans uit de fair fight van je
   laatste gewonnen gevecht tegen dat lid. Torn begrenst die waarde op 3; dan staat er `hoogstens`.
 - **Slaagkans:** uit de fair fight volgt hoe sterk de tegenstander is tegenover jou; even sterk is 50%. De
   steilheid (`WIN_STEEPNESS`) is een eigen aanname, geen formule van Torn.

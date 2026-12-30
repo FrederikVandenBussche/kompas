@@ -29,13 +29,14 @@ function sortMembers(rows) {
   });
 }
 
-function memberHtml({ id, name, level, status, last_action, chance, atMost, stats, record }) {
+function memberHtml({ id, name, level, status, last_action, chance, atMost, stats, record, life }) {
   const left = status.until ? minutesUntil(status.until) : 0;
   return `<article class="card member">
     <a href="https://www.torn.com/profiles.php?XID=${Number(id)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>
     <span class="gain">Level ${num(level)}</span>
     <span>${esc(status.description)}<small>${esc(last_action.status)}${left > 0 ? `, nog ${duration(left)}` : ''}</small></span>
-    <span class="gain">${chance == null ? '' : `<strong>${atMost ? 'hoogstens ' : ''}${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}${record ? `<small>${record.won} van ${record.fights} gewonnen</small>` : ''}</span></article>`;
+    <span class="gain">${chance == null ? '' : `<strong>${atMost ? 'hoogstens ' : ''}${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}${record ? `<small>${record.won} van ${record.fights} gewonnen</small>` : ''}</span>
+    <button type="button" class="button-soft" data-life="${Number(id)}">${life ? `Leven ${num(life.current)} van ${num(life.maximum)}` : 'Toon leven'}</button></article>`;
 }
 
 const luggage = purchases => purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>');
@@ -135,15 +136,25 @@ async function learn(key, attacks) {
   return learnFromAttacks(attacks, new Map([...players].map(([id, player]) => [id, player.fair_fight])));
 }
 
-async function showOwnLevel() {
+async function showOwnState() {
   const key = settings.key.value.trim();
-  $('#own-level').textContent = '';
-  if (key) $('#own-level').textContent = `Je bent level ${num((await api.ownProfile(key)).level)}.`;
+  const attackKey = settings.attackKey.value.trim();
+  $('#own-state').textContent = '';
+  if (!key) return;
+  const level = `Je bent level ${num((await api.ownProfile(key)).level)}.`;
+  $('#own-state').textContent = level;
+  if (!attackKey) return;
+  try {
+    const { life, energy } = await api.ownBars(attackKey);
+    $('#own-state').textContent = `${level} Leven ${num(life.current)} van ${num(life.maximum)}, energie ${num(energy.current)} van ${num(energy.maximum)}.`;
+  } catch (error) {
+    showError(error.message);
+  }
 }
 
 async function showFaction(key, faction) {
   $('#matches').innerHTML = '';
-  const [members] = await Promise.all([api.factionMembers(key, faction.id), showOwnLevel()]);
+  const [members] = await Promise.all([api.factionMembers(key, faction.id), showOwnState()]);
   const attackKey = settings.attackKey.value.trim();
   let attacks = [];
   if (attackKey && members.length) {
@@ -192,6 +203,15 @@ async function showFaction(key, faction) {
     const descending = order === memberSort.order ? !memberSort.descending : Boolean(MEMBER_ORDERS[order].descending);
     Object.assign(memberSort, { order, descending });
     showRows();
+  };
+  $('#member-cards').onclick = event => {
+    const button = event.target.closest('[data-life]');
+    if (!button) return;
+    const row = rows.find(member => member.id === Number(button.dataset.life));
+    run(async newKey => {
+      row.life = await api.playerLife(newKey, row.id);
+      showRows();
+    });
   };
   $('#members input').onchange = event => {
     onlyAttackable = event.target.checked;
@@ -242,7 +262,7 @@ settings.onchange = () => {
   localStorage.setItem('torn:attackKey', settings.attackKey.value.trim());
   localStorage.setItem('torn:key', settings.key.value.trim());
   localStorage.setItem('torn:scouter', settings.scouter.checked ? '1' : '');
-  showOwnLevel().catch(error => showError(error.message));
+  showOwnState().catch(error => showError(error.message));
 };
 $('#faction').onsubmit = event => {
   event.preventDefault();
@@ -307,5 +327,5 @@ setInterval(() => document.querySelectorAll('[data-flight]').forEach(element => 
 }), 10000);
 window.onhashchange = showPage;
 showPage();
-showOwnLevel().catch(error => showError(error.message));
+showOwnState().catch(error => showError(error.message));
 navigator.serviceWorker.register('sw.js');

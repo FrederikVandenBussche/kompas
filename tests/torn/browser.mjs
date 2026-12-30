@@ -43,6 +43,8 @@ const mockApis = () => {
     '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }, { id: 1, name: 'Dure Bloem', is_tradable: true, value: { market_price: 400 } }] },
     '/api/v1/get-stats': [{ player_id: 1, fair_fight: 1.5, bs_estimate: 1000 }, { player_id: 2, fair_fight: 9, bs_estimate: 900000 }, { player_id: 3, fair_fight: null, bs_estimate: null }],
     '/v2/user/basic': { profile: { id: 99, name: 'Ik', level: 23 } },
+    '/v2/user/3/profile': { profile: { life: { current: 250, maximum: 5000 } } },
+    '/v2/user/bars': { bars: { life: { current: 600, maximum: 1000 }, energy: { current: 75, maximum: 150 } } },
     '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost', modifiers: { fair_fight: 1 } })) },
     '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000, nextRestock: new Date((now + 900) * 1000).toISOString() }, { id: 1, name: 'Dure Bloem', quantity: 5, cost: 500 }] }, jap: { update: now, stocks: [] } } },
   };
@@ -81,8 +83,8 @@ await sleep(1200);
 await test('zonder sleutel gaat er niets naar buiten en staat het sleutelveld open', `const first=$('#keys').open;$('#keys').open=false;await search('7');return first&&$('#keys').open&&requests.length===0`);
 await test('factie toont eerst enkel wie nu aanvalbaar is', `set('[name=key]','geheim');await search('7');
   const shown=names();return $('#members input').checked&&shown.join()==='<b>An</b>,Cy'||shown`);
-await test('je eigen level staat op de factietab en volgt bij verversen', `const first=$('#own-level').textContent;answers['/v2/user/basic'].profile.level=24;$('#members .bar button').click();await wait();
-  const second=$('#own-level').textContent;return first==='Je bent level 23.'&&second==='Je bent level 24.'||[first,second]`);
+await test('je eigen level staat op de factietab en volgt bij verversen', `const first=$('#own-state').textContent;answers['/v2/user/basic'].profile.level=24;$('#members .bar button').click();await wait();
+  const second=$('#own-state').textContent;return first==='Je bent level 23.'&&second==='Je bent level 24.'||[first,second]`);
 await test('zonder filter staan alle leden er, laagste level eerst, zonder FFScouter', `$('#members input').click();
   const shown=names();return shown.join()==='<b>An</b>,Cy,Bo'&&chances().every(c=>c==='–')&&!requests.some(u=>u.host==='ffscouter.com')||[shown,$('#error').textContent]`);
 await test('FFScouter vult battle stats en slaagkans aan', `set('[name=scouter]',true);await search('7');
@@ -95,7 +97,14 @@ await test('filter toont enkel wie nu aanvalbaar is en blijft staan na verversen
   $('#members .bar button').click();await wait();const b=names();const ok=a.length===2&&!a.includes('Bo')&&b.join()===a.join();$('#members input').click();return ok&&names().length===3||[a,b]`);
 await test('eigen gevechten stellen de slaagkans bij, en die sleutel gaat enkel naar Torn', `set('[name=attackKey]','eigen');await search('7');
   const chance=parseInt(chances()[names().indexOf('<b>An</b>')]);const sent=requests.filter(u=>u.searchParams.get('key')==='eigen').map(u=>u.host+u.pathname);
-  return chance<99&&sent.join()==='api.torn.com/v2/user/attacks'&&$('#members').textContent.includes('30 eigen gevechten')||[chance,sent]`);
+  return chance<99&&[...new Set(sent)].sort().join()==='api.torn.com/v2/user/attacks,api.torn.com/v2/user/bars'&&$('#members').textContent.includes('30 eigen gevechten')||[chance,sent]`);
+await test('met de tweede sleutel staan leven en energie naast je level', `const text=$('#own-state').textContent;return text==='Je bent level 24. Leven 600 van 1.000, energie 75 van 150.'||text`);
+await test('mag de tweede sleutel je leven niet lezen, dan blijven level en ledenlijst staan', `const saved=answers['/v2/user/bars'];answers['/v2/user/bars']={error:{code:16,error:'Access level'}};await search('7');
+  const text=$('#own-state').textContent,error=$('#error').textContent;answers['/v2/user/bars']=saved;return text==='Je bent level 24.'&&names().length===3&&error==='Torn: Access level'||[text,error]`);
+await test('Toon leven vraagt enkel dat lid op, blijft staan bij sorteren en haalt bij een nieuwe tik de laatste waarde op', `const button=()=>$('#members [data-life="3"]');const before=button().textContent;const start=requests.length;
+  button().click();await wait();const sent=requests.slice(start).map(u=>u.pathname+' '+u.searchParams.get('key')).join();order('chance');const first=button().textContent;
+  answers['/v2/user/3/profile'].profile.life.current=100;button().click();await wait();const second=button().textContent;
+  return before==='Toon leven'&&sent==='/v2/user/3/profile geheim'&&first==='Leven 250 van 5.000'&&second==='Leven 100 van 5.000'&&$('#members [data-life="1"]').textContent==='Toon leven'||[before,sent,first,second]`);
 await test('zonder FFScouter komt de slaagkans uit gewonnen gevechten, met een bovengrens als Torn de fair fight begrenst', `const fight=(id,result,fair_fight)=>({defender:{id},result,modifiers:{fair_fight}});
   const saved=answers['/v2/user/attacks'];answers['/v2/user/attacks']={attacks:[fight(1,'Lost',1),fight(3,'Mugged',2),fight(2,'Attacked',3)]};
   set('[name=scouter]',false);order('level');await search('7');const shown=chances();const lost=$('#members .member').textContent;
@@ -138,7 +147,7 @@ await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/#reizen` });
 await cdp('Page.reload');
 await sleep(800);
 await test('instellingen blijven bewaard', `return $('[name=key]').value==='geheim'&&$('[name=capacity]').value==='10'&&$('[name=scouter]').checked&&$('[name=faction]').value==='7'`);
-await test('je level staat er meteen bij het openen', `return $('#own-level').textContent==='Je bent level 23.'`);
+await test('je level staat er meteen bij het openen', `return $('#own-state').textContent.startsWith('Je bent level 23. Leven')`);
 await test('met een bewaarde sleutel is het sleutelveld dichtgeklapt', `return !$('#keys').open&&!$('[name=key]').checkVisibility()`);
 await shot('sleutel-dicht');
 await test('Kompas en Torn hebben elk hun eigen adres', `const page=async p=>new DOMParser().parseFromString(await new Promise(r=>{const x=new XMLHttpRequest();x.onload=()=>r(x.responseText);x.open('GET',p);x.send()}),'text/html').title;

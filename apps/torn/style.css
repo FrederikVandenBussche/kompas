@@ -35,6 +35,7 @@ h2 { font-size: 1rem; font-weight: 600; margin: 8px 0; }
 .member { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 16px 12px; overflow-wrap: anywhere; }
 .member > :nth-child(-n+2) { min-height: 44px; display: flex; align-items: center; }
 .member > .gain:nth-child(2) { justify-content: end; }
+.member .button-soft { grid-column: 1 / -1; justify-self: start; margin-top: 8px; }
 .member a { color: var(--accent); font-weight: 600; }
 .trip summary, .trip li, .abroad li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
 .trip summary { cursor: pointer; list-style: none; }
