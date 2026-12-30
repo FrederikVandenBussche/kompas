@@ -97,8 +97,7 @@ export function planTrip(code, { stocks, update }, snapshots, items, { mode: mod
   const country = COUNTRIES[code];
   const mode = MODES[modeName];
   const fare = tripFare(country, mode, items);
-  const cashFare = mode.ticket ? 0 : fare;
-  const money = budget - cashFare;
+  const money = budget - (mode.ticket ? 0 : fare);
   const arrival = now + country.minutes * mode.time * 60;
   const byId = new Map(items.map(item => [item.id, item]));
   const offers = stocks.flatMap(({ id, name, quantity, cost, nextRestock }) => {
@@ -114,11 +113,12 @@ export function planTrip(code, { stocks, update }, snapshots, items, { mode: mod
   const purchases = bestLuggage(offers, capacity, money);
   const planned = purchases.map(({ name }) => name);
   const fallback = bestLuggage(offers.filter(({ name }) => !planned.includes(name)), capacity, money);
+  const cash = Math.max(total(purchases, 'cost'), total(fallback, 'cost'));
   const minutes = 2 * country.minutes * mode.time;
   const profit = total(purchases, 'profit') - fare;
   return {
     country: country.name, update, offers, purchases, fallback, fare, minutes, profit,
-    cash: cashFare + Math.max(total(purchases, 'cost'), total(fallback, 'cost')),
+    cash, needed: cash + fare,
     cost: total(purchases, 'cost'), revenue: total(purchases, 'revenue'), perHour: profit / minutes * 60,
   };
 }

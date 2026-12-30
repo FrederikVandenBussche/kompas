@@ -11,45 +11,36 @@ const duration = exactMinutes => {
 const clock = timestamp => new Date(timestamp * 1000).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
 const minutesUntil = timestamp => (timestamp * 1000 - Date.now()) / 60000;
 
-function showTable(target, columns, rows, sort) {
-  const { value } = columns[sort.column];
-  const direction = sort.descending ? -1 : 1;
-  const sorted = rows.toSorted((a, b) => {
+const MEMBER_ORDERS = {
+  level: { label: 'Level', value: row => row.level },
+  chance: { label: 'Slaagkans', value: row => row.chance, descending: true },
+  stats: { label: 'Battle stats', value: row => row.stats, descending: true },
+  status: { label: 'Status', value: row => row.status.state === 'Okay' ? 0 : row.status.until ?? Infinity },
+};
+
+function sortMembers(rows) {
+  const { value } = MEMBER_ORDERS[memberSort.order];
+  const direction = memberSort.descending ? -1 : 1;
+  return rows.toSorted((a, b) => {
     const [x, y] = [value(a), value(b)];
+    if (x === y) return 0;
     if (x == null || y == null) return (x == null) - (y == null);
-    return direction * (typeof x === 'string' ? x.localeCompare(y) : x - y);
+    return direction * (x - y);
   });
-  const heading = ({ label, value }, index) => {
-    if (!value) return `<th>${label}</th>`;
-    const order = sort.descending ? 'descending' : 'ascending';
-    return `<th ${index === sort.column ? `aria-sort="${order}"` : ''}><button type="button" data-column="${index}">${label}</button></th>`;
-  };
-  target.innerHTML = `<div class="table"><table><thead><tr>${columns.map(heading).join('')}</tr></thead>
-    <tbody>${sorted.map(row => `<tr>${columns.map(({ html }) => `<td>${html(row)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  target.onclick = event => {
-    const button = event.target.closest('[data-column]');
-    if (!button) return;
-    const column = Number(button.dataset.column);
-    const descending = column === sort.column ? !sort.descending : Boolean(columns[column].descending);
-    Object.assign(sort, { column, descending });
-    showTable(target, columns, rows, sort);
-  };
 }
 
-function statusHtml({ status, last_action }) {
+function memberHtml({ id, name, level, status, last_action, chance, stats }) {
   const left = status.until ? minutesUntil(status.until) : 0;
-  return `${esc(status.description)}<small>${esc(last_action.status)}${left > 0 ? `, nog ${duration(left)}` : ''}</small>`;
+  return `<article class="card member">
+    <a href="https://www.torn.com/profiles.php?XID=${Number(id)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>
+    <span class="gain">Level ${num(level)}</span>
+    <span>${esc(status.description)}<small>${esc(last_action.status)}${left > 0 ? `, nog ${duration(left)}` : ''}</small></span>
+    <span class="gain">${chance == null ? '' : `<strong>${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}</span></article>`;
 }
-
-const MEMBER_COLUMNS = [
-  { label: 'Speler', value: row => row.name, html: row => `<a href="https://www.torn.com/profiles.php?XID=${Number(row.id)}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a>` },
-  { label: 'Level', value: row => row.level, html: row => num(row.level) },
-  { label: 'Battle stats (schatting)', value: row => row.stats, html: row => row.stats == null ? '–' : num(row.stats), descending: true },
-  { label: 'Slaagkans (schatting)', value: row => row.chance, html: row => row.chance == null ? '–' : `${row.chance}%`, descending: true },
-  { label: 'Status', value: row => row.status.state === 'Okay' ? 0 : row.status.until ?? Infinity, html: statusHtml },
-];
 
 const luggage = purchases => purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>');
+
+const arrivalText = flightMinutes => `aankomst om ${clock(Date.now() / 1000 + flightMinutes * 60)} als je nu vertrekt`;
 
 const TRIP_ORDERS = { perHour: 'per uur', profit: 'per reis' };
 
@@ -63,18 +54,20 @@ function tripHtml(trip) {
   return `<details class="card trip"><summary>
       <span><strong>${esc(trip.country)}</strong><small>${duration(trip.minutes)} heen en terug</small></span>
       <span class="gain"><strong>${money(trip[tripOrder])}</strong><small>${money(trip[other])} ${TRIP_ORDERS[other]}</small></span>
-      <span>${luggage(trip.purchases) || 'Niets winstgevends'}</span>
-      <span class="gain"><small>Cash meenemen</small>${money(trip.cash)}</span>
+      <small class="wide" data-flight="${trip.minutes / 2}">${arrivalText(trip.minutes / 2)}</small>
+      <span class="wide">${luggage(trip.purchases) || 'Niets winstgevends'}</span>
+      <span>Totaal nodig<small>${money(trip.cash)} cash meenemen + ${money(trip.fare)} vliegticket</small></span>
+      <strong class="gain needed">${money(trip.needed)}</strong>
     </summary>
     <dl><dt>Als dat op is</dt><dd>${luggage(trip.fallback) || '–'}</dd>
       <dt>Inkoop</dt><dd>${money(trip.cost)}</dd><dt>Verkoop</dt><dd>${money(trip.revenue)}</dd>
-      <dt>Reiskosten</dt><dd>${money(trip.fare)}</dd><dt>Voorraad gemeten</dt><dd>${duration(-minutesUntil(trip.update))} geleden</dd></dl>
+      <dt>Vliegticket</dt><dd>${money(trip.fare)}</dd><dt>Voorraad gemeten</dt><dd>${duration(-minutesUntil(trip.update))} geleden</dd></dl>
     <ul>${trip.offers.toSorted((a, b) => b.profit - a.profit).map(offerHtml).join('')}</ul></details>`;
 }
 
 const settings = $('#settings');
 const travel = $('#travel');
-const memberSort = { column: 1, descending: false };
+const memberSort = { order: 'level', descending: false };
 const SNAPSHOT_SECONDS = 3 * 3600;
 const MAX_SNAPSHOTS = 20;
 let market;
@@ -133,9 +126,24 @@ async function showFaction(key, faction) {
   $('#members').innerHTML = `<h2>${esc(faction.name)} (${rows.length} leden)</h2>
     <div class="bar"><label class="switch"><input type="checkbox" ${onlyAttackable ? 'checked' : ''}><span>Alleen nu aanvalbaar</span></label>
     <button type="button" class="primary">Ververs</button></div>
-    ${learned ? `<small>Slaagkans bijgesteld met ${learned.count} eigen gevechten.</small>` : ''}<div class="result"></div>`;
-  const showRows = () => showTable($('#members .result'), MEMBER_COLUMNS,
-    rows.filter(row => !onlyAttackable || row.status.state === 'Okay'), memberSort);
+    ${scouted.size ? '<small>Slaagkans en battle stats zijn schattingen.</small>' : ''}
+    ${learned ? `<small>Slaagkans bijgesteld met ${learned.count} eigen gevechten.</small>` : ''}
+    <div id="member-orders" class="segments"></div><div id="member-cards" class="cards"></div>`;
+  const showRows = () => {
+    $('#member-orders').innerHTML = Object.entries(MEMBER_ORDERS).map(([order, { label }]) => {
+      const active = order === memberSort.order;
+      return `<button type="button" data-order="${order}" aria-pressed="${active}">${label}${active ? (memberSort.descending ? ' ↓' : ' ↑') : ''}</button>`;
+    }).join('');
+    $('#member-cards').innerHTML = sortMembers(rows.filter(row => !onlyAttackable || row.status.state === 'Okay')).map(memberHtml).join('')
+      || '<p>Niemand is nu aanvalbaar.</p>';
+  };
+  $('#member-orders').onclick = event => {
+    const order = event.target.closest('[data-order]')?.dataset.order;
+    if (!order) return;
+    const descending = order === memberSort.order ? !memberSort.descending : Boolean(MEMBER_ORDERS[order].descending);
+    Object.assign(memberSort, { order, descending });
+    showRows();
+  };
   $('#members input').onchange = event => {
     onlyAttackable = event.target.checked;
     showRows();
@@ -167,7 +175,7 @@ function showTrips() {
   $('#trips').innerHTML = `<h2>Beste bestemming</h2>
     <small>${measured ? 'De voorraad bij aankomst volgt uit de verkoop sinds je vorige berekeningen.' : 'Tik over enkele minuten opnieuw op Bereken: dan is te zien hoe snel de voorraad daalt.'}</small>
     <div class="segments">${Object.entries(TRIP_ORDERS).map(([order, label]) => `<button type="button" data-order="${order}" aria-pressed="${order === tripOrder}">Winst ${label}</button>`).join('')}</div>
-    <div class="trips">${trips.toSorted((a, b) => b[tripOrder] - a[tripOrder]).map(tripHtml).join('')}</div>`;
+    <div class="cards">${trips.toSorted((a, b) => b[tripOrder] - a[tripOrder]).map(tripHtml).join('')}</div>`;
 }
 
 function showPage() {
@@ -235,5 +243,8 @@ travel.mode.value = saved.mode;
 travel.capacity.value = saved.capacity;
 travel.budget.value = saved.budget;
 travel.fee.checked = Boolean(saved.fee);
+setInterval(() => document.querySelectorAll('[data-flight]').forEach(element => {
+  element.textContent = arrivalText(Number(element.dataset.flight));
+}), 10000);
 window.onhashchange = showPage;
 showPage();

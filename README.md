@@ -108,8 +108,8 @@ falen de controles die daarvan afhangen; pas dan de datums in de test aan.
   steilheid (`WIN_STEEPNESS`) is een eigen aanname, geen formule van Torn.
 - **Reisplanner:** voorraad en prijzen in het buitenland komen van Prometheus, verkoopwaarden van Torn.
   Reistijden en ticketprijzen staan in `calc.js`. De
-  voorraad bij aankomst is een schatting op basis van je berekeningen van de laatste 3 uur. `Cash meenemen`
-  dekt de reiskosten plus de duurste van twee aankopen: de eerste keuze of `Als dat op is`.
+  voorraad bij aankomst is een schatting op basis van je berekeningen van de laatste 3 uur. `Totaal nodig`
+  is het vliegticket plus de cash voor de duurste van twee aankopen: de eerste keuze of `Als dat op is`.
 
 ## Afspraken over Kompas
 
