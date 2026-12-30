@@ -135,9 +135,15 @@ async function learn(key, attacks) {
   return learnFromAttacks(attacks, new Map([...players].map(([id, player]) => [id, player.fair_fight])));
 }
 
+async function showOwnLevel() {
+  const key = settings.key.value.trim();
+  $('#own-level').textContent = '';
+  if (key) $('#own-level').textContent = `Je bent level ${num((await api.ownProfile(key)).level)}.`;
+}
+
 async function showFaction(key, faction) {
   $('#matches').innerHTML = '';
-  const members = await api.factionMembers(key, faction.id);
+  const [members] = await Promise.all([api.factionMembers(key, faction.id), showOwnLevel()]);
   const attackKey = settings.attackKey.value.trim();
   let attacks = [];
   if (attackKey && members.length) {
@@ -236,6 +242,7 @@ settings.onchange = () => {
   localStorage.setItem('torn:attackKey', settings.attackKey.value.trim());
   localStorage.setItem('torn:key', settings.key.value.trim());
   localStorage.setItem('torn:scouter', settings.scouter.checked ? '1' : '');
+  showOwnLevel().catch(error => showError(error.message));
 };
 $('#faction').onsubmit = event => {
   event.preventDefault();
@@ -300,4 +307,5 @@ setInterval(() => document.querySelectorAll('[data-flight]').forEach(element => 
 }), 10000);
 window.onhashchange = showPage;
 showPage();
+showOwnLevel().catch(error => showError(error.message));
 navigator.serviceWorker.register('sw.js');

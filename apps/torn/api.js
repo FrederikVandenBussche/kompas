@@ -19,6 +19,8 @@ export async function findFactions(key, text) {
   return exact.length === 1 ? exact : search;
 }
 
+export const ownProfile = async key => (await torn(key, 'user/basic')).profile;
+
 export const factionMembers = async (key, id) =>
   (await torn(key, `faction/${id}/members`, { striptags: 'true' })).members;
 

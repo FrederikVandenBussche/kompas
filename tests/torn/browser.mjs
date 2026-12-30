@@ -42,6 +42,7 @@ const mockApis = () => {
     '/v2/faction/search': { search: [{ id: 7, name: 'Zeven', members: 3 }, { id: 8, name: 'Zevenbergen', members: 1 }] },
     '/v2/torn/items': { items: [{ id: 258, name: 'Jaguar Plushie', is_tradable: true, value: { market_price: 30000 } }, { id: 1, name: 'Dure Bloem', is_tradable: true, value: { market_price: 400 } }] },
     '/api/v1/get-stats': [{ player_id: 1, fair_fight: 1.5, bs_estimate: 1000 }, { player_id: 2, fair_fight: 9, bs_estimate: 900000 }, { player_id: 3, fair_fight: null, bs_estimate: null }],
+    '/v2/user/basic': { profile: { id: 99, name: 'Ik', level: 23 } },
     '/v2/user/attacks': { attacks: Array.from({ length: 30 }, () => ({ defender: { id: 1 }, result: 'Lost', modifiers: { fair_fight: 1 } })) },
     '/api/travel': { stocks: { mex: { update: now - 300, stocks: [{ id: 258, name: 'Jaguar Plushie', quantity: 40, cost: 10000, nextRestock: new Date((now + 900) * 1000).toISOString() }, { id: 1, name: 'Dure Bloem', quantity: 5, cost: 500 }] }, jap: { update: now, stocks: [] } } },
   };
@@ -80,6 +81,8 @@ await sleep(1200);
 await test('zonder sleutel gaat er niets naar buiten en staat het sleutelveld open', `const first=$('#keys').open;$('#keys').open=false;await search('7');return first&&$('#keys').open&&requests.length===0`);
 await test('factie toont eerst enkel wie nu aanvalbaar is', `set('[name=key]','geheim');await search('7');
   const shown=names();return $('#members input').checked&&shown.join()==='<b>An</b>,Cy'||shown`);
+await test('je eigen level staat op de factietab en volgt bij verversen', `const first=$('#own-level').textContent;answers['/v2/user/basic'].profile.level=24;$('#members .bar button').click();await wait();
+  const second=$('#own-level').textContent;return first==='Je bent level 23.'&&second==='Je bent level 24.'||[first,second]`);
 await test('zonder filter staan alle leden er, laagste level eerst, zonder FFScouter', `$('#members input').click();
   const shown=names();return shown.join()==='<b>An</b>,Cy,Bo'&&chances().every(c=>c==='–')&&!requests.some(u=>u.host==='ffscouter.com')||[shown,$('#error').textContent]`);
 await test('FFScouter vult battle stats en slaagkans aan', `set('[name=scouter]',true);await search('7');
@@ -135,6 +138,7 @@ await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/#reizen` });
 await cdp('Page.reload');
 await sleep(800);
 await test('instellingen blijven bewaard', `return $('[name=key]').value==='geheim'&&$('[name=capacity]').value==='10'&&$('[name=scouter]').checked&&$('[name=faction]').value==='7'`);
+await test('je level staat er meteen bij het openen', `return $('#own-level').textContent==='Je bent level 23.'`);
 await test('met een bewaarde sleutel is het sleutelveld dichtgeklapt', `return !$('#keys').open&&!$('[name=key]').checkVisibility()`);
 await shot('sleutel-dicht');
 await test('Kompas en Torn hebben elk hun eigen adres', `const page=async p=>new DOMParser().parseFromString(await new Promise(r=>{const x=new XMLHttpRequest();x.onload=()=>r(x.responseText);x.open('GET',p);x.send()}),'text/html').title;
