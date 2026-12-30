@@ -61,6 +61,7 @@ De gegevens op de gsm blijven staan. Uploaden gebruikt de login van `gh`; uitlog
 | `apps/torn/app.js`         | Schermen en tabellen van de Torn-app                                |
 | `apps/torn/api.js`         | Oproepen naar Torn, FFScouter en Prometheus                         |
 | `apps/torn/calc.js`        | Slaagkans, reistijden, reiskosten en winst                          |
+| `apps/torn/sw.js`          | Haalt bij elk bezoek de nieuwste versie op                          |
 | `shared/base.css`          | Kleuren (licht en donker) en basisopmaak van beide apps             |
 | `shared/format.js`         | `esc()` en getallen, voor beide apps                                |
 | `tests`                    | Tests per app                                                       |

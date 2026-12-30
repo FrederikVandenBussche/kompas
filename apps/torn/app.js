@@ -285,3 +285,4 @@ setInterval(() => document.querySelectorAll('[data-flight]').forEach(element => 
 }), 10000);
 window.onhashchange = showPage;
 showPage();
+navigator.serviceWorker.register('sw.js');

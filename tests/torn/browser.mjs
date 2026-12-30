@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,5 +141,17 @@ await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/` });
 await sleep(800);
 await test('Kompas bewaart geen bestanden van Torn', `const kept=(await (await caches.open('kompas')).keys()).map(r=>new URL(r.url).pathname);
   return Boolean(navigator.serviceWorker.controller)&&kept.includes('/shared/base.css')&&!kept.some(p=>p.startsWith('/torn/'))||kept`);
+let version = 0;
+const cachingServer = createServer(({ url }, response) => {
+  const worker = url.endsWith('/sw.js');
+  response.writeHead(200, { 'Content-Type': worker ? 'text/javascript' : 'text/html', 'Cache-Control': 'max-age=600' });
+  response.end(worker ? readFileSync(new URL('../../apps/torn/sw.js', import.meta.url)) : String(url.endsWith('/versie') ? ++version : ''));
+}).listen(PORT + 1);
+await cdp('Page.navigate', { url: `http://localhost:${PORT + 1}/torn/` });
+await sleep(500);
+await test('een nieuwe versie komt meteen door, ook als de server bewaren toelaat', `const get=()=>new Promise(r=>{const x=new XMLHttpRequest();x.onload=()=>r(x.responseText);x.open('GET','versie');x.send()});
+  const without=[await get(),await get()];const taken=new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r));await navigator.serviceWorker.register('sw.js');await taken;
+  const after=[await get(),await get()];return without.join()==='1,1'&&after.join()==='2,3'||[without,after]`);
+cachingServer.close();
 console.log('fails', fails);
 stop(fails ? 1 : 0);
