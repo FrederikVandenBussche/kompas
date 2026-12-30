@@ -12,6 +12,8 @@
 <body>
 <main>
   <h1>Torn War Assistant</h1>
+  <details id="keys">
+  <summary>Sleutels en FFScouter</summary>
   <form id="settings" class="card">
     <label class="field"><span>Torn API-sleutel (Public Only is genoeg)</span>
       <input name="key" type="password" autocomplete="off" required></label>
@@ -21,6 +23,7 @@
       <input name="attackKey" type="password" autocomplete="off"></label>
     <small>De sleutels staan alleen in deze browser en gaan naar api.torn.com. Zet je FFScouter aan, dan gaat de eerste sleutel ook naar ffscouter.com, waar je hem eerst moet registreren. De tweede sleutel gaat nooit naar FFScouter.</small>
   </form>
+  </details>
   <nav class="tabs">
     <a href="#war">Factie</a>
     <a href="#reizen">Reizen</a>
@@ -35,8 +38,8 @@
     <div id="members"></div>
   </section>
   <section id="reizen" hidden>
-    <form id="travel" class="card inline">
-      <label class="field"><span>Reiswijze</span><select name="mode"></select></label>
+    <form id="travel" class="card">
+      <div id="modes" class="segments" role="radiogroup" aria-label="Reiswijze"></div>
       <label class="field"><span>Aantal stuks</span><input name="capacity" type="number" min="1" required></label>
       <label class="field"><span>Budget in $ (leeg = onbeperkt)</span><input name="budget" type="number" min="0"></label>
       <label class="switch"><input name="fee" type="checkbox"><span>5% marktkosten</span></label>

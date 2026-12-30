@@ -1,4 +1,5 @@
 main { max-width: 1080px; margin: auto; padding: 20px 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#keys summary { color: var(--muted); font-size: .9rem; padding: 10px 0; cursor: pointer; }
 main[inert] { opacity: .5; }
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 h1 { font-size: 1.45rem; font-weight: 600; }
@@ -8,8 +9,7 @@ h2 { font-size: 1rem; font-weight: 600; margin: 8px 0; }
 .inline .field { flex: 1 1 160px; }
 .field { display: grid; gap: 5px; }
 .field > span { color: var(--muted); font-size: .85rem; }
-.field input, .field select { width: 100%; background: var(--sunken); border: 0; border-radius: 12px; padding: 12px 14px; }
-.field option { background: var(--surface); }
+.field input { width: 100%; background: var(--sunken); border: 0; border-radius: 12px; padding: 12px 14px; }
 .switch { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
 .primary { background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 20px; font-weight: 600; }
@@ -30,3 +30,29 @@ th[aria-sort=descending] button::after { content: ' ↓'; }
 td small { display: block; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .result { margin-top: 8px; }
+.segments { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--sunken); border-radius: 14px; padding: 4px; }
+.segments > * { display: grid; place-items: center; min-height: 44px; border-radius: 11px; color: var(--muted); cursor: pointer; }
+.segments input { position: absolute; opacity: 0; pointer-events: none; }
+.segments :is([aria-pressed=true], :has(:checked)) { background: var(--surface); color: var(--ink); font-weight: 600; }
+.segments :has(:focus-visible) { outline: 2px solid var(--accent); }
+#travel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+#travel :is(.segments, .switch, .primary) { grid-column: 1 / -1; }
+#travel .primary { text-align: center; }
+.trips { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px; margin-top: 10px; }
+.trip { display: block; }
+.trip small { display: block; }
+.trip summary, .trip li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+.trip summary { cursor: pointer; list-style: none; }
+.trip summary::-webkit-details-marker { display: none; }
+.trip summary::after { content: 'Meer details'; grid-column: 1 / -1; color: var(--accent); font-size: .85rem; }
+.trip[open] summary::after { content: 'Minder details'; }
+.trip summary > .gain:nth-child(2) strong { font-size: 1.25rem; color: var(--accent); }
+.gain { text-align: right; font-variant-numeric: tabular-nums; }
+.trip dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 14px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.trip dt { color: var(--muted); }
+.trip dd { text-align: right; }
+.trip li { padding: 10px 0; border-top: 1px solid var(--line); }
+@media (min-width: 700px) {
+  #modes { grid-template-columns: repeat(4, 1fr); }
+  .trips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -51,40 +51,36 @@ const MEMBER_COLUMNS = [
 
 const luggage = purchases => purchases.map(({ count, name }) => `${count}× ${esc(name)}`).join('<br>');
 
-const TRIP_COLUMNS = [
-  { label: 'Bestemming', value: row => row.country, html: row => `${esc(row.country)}<small>voorraad ${duration(-minutesUntil(row.update))} oud</small>` },
-  { label: 'Winst', value: row => row.profit, html: row => money(row.profit), descending: true },
-  { label: 'Winst per uur', value: row => row.perHour, html: row => money(row.perHour), descending: true },
-  { label: 'Heen en terug', value: row => row.minutes, html: row => duration(row.minutes) },
-  { label: 'Kopen', html: row => luggage(row.purchases) || 'Niets winstgevends' },
-  { label: 'Als dat op is', html: row => luggage(row.fallback) || '–' },
-  { label: 'Cash meenemen', value: row => row.cash, html: row => money(row.cash) },
-  { label: 'Inkoop', value: row => row.cost, html: row => money(row.cost) },
-  { label: 'Verkoop', value: row => row.revenue, html: row => money(row.revenue), descending: true },
-  { label: 'Reiskosten', value: row => row.fare, html: row => money(row.fare) },
-];
+const TRIP_ORDERS = { perHour: 'per uur', profit: 'per reis' };
 
-const OFFER_COLUMNS = [
-  { label: 'Artikel', value: row => row.name, html: row => esc(row.name) },
-  { label: 'Bestemming', value: row => row.country, html: row => esc(row.country) },
-  { label: 'Winst per stuk', value: row => row.profit, html: row => money(row.profit), descending: true },
-  { label: 'Inkoop', value: row => row.cost, html: row => money(row.cost) },
-  { label: 'Verkoop', value: row => row.revenue, html: row => money(row.revenue), descending: true },
-  { label: 'Voorraad nu', value: row => row.quantity, html: row => num(row.quantity), descending: true },
-  { label: 'Bij aankomst (schatting)', value: row => row.expected, html: row => row.restock ? `aanvulling rond ${clock(row.restock)}` : num(row.expected), descending: true },
-  { label: 'Maximaal mee', value: row => row.max, html: row => num(row.max), descending: true },
-];
+const offerHtml = ({ name, profit, quantity, expected, restock, cost, revenue, max }) => `<li>
+  <span><strong>${esc(name)}</strong><small>inkoop ${money(cost)}, verkoop ${money(revenue)}</small>
+    <small>nu ${num(quantity)}, ${restock ? `aanvulling rond ${clock(restock)}` : `bij aankomst ongeveer ${num(expected)}`}, maximaal ${num(max)} mee</small></span>
+  <span class="gain"><strong>${money(profit)}</strong><small>per stuk</small></span></li>`;
+
+function tripHtml(trip) {
+  const other = tripOrder === 'perHour' ? 'profit' : 'perHour';
+  return `<details class="card trip"><summary>
+      <span><strong>${esc(trip.country)}</strong><small>${duration(trip.minutes)} heen en terug</small></span>
+      <span class="gain"><strong>${money(trip[tripOrder])}</strong><small>${money(trip[other])} ${TRIP_ORDERS[other]}</small></span>
+      <span>${luggage(trip.purchases) || 'Niets winstgevends'}</span>
+      <span class="gain"><small>Cash meenemen</small>${money(trip.cash)}</span>
+    </summary>
+    <dl><dt>Als dat op is</dt><dd>${luggage(trip.fallback) || '–'}</dd>
+      <dt>Inkoop</dt><dd>${money(trip.cost)}</dd><dt>Verkoop</dt><dd>${money(trip.revenue)}</dd>
+      <dt>Reiskosten</dt><dd>${money(trip.fare)}</dd><dt>Voorraad gemeten</dt><dd>${duration(-minutesUntil(trip.update))} geleden</dd></dl>
+    <ul>${trip.offers.toSorted((a, b) => b.profit - a.profit).map(offerHtml).join('')}</ul></details>`;
+}
 
 const settings = $('#settings');
 const travel = $('#travel');
 const memberSort = { column: 1, descending: false };
-const tripSort = { column: 2, descending: true };
-const offerSort = { column: 2, descending: true };
 const SNAPSHOT_SECONDS = 3 * 3600;
 const MAX_SNAPSHOTS = 20;
 let market;
 let learned;
 let onlyAttackable = true;
+let tripOrder = 'perHour';
 
 function showError(message = '') {
   $('#error').textContent = message;
@@ -92,6 +88,7 @@ function showError(message = '') {
 }
 
 async function run(task) {
+  if (!settings.checkValidity()) $('#keys').open = true;
   if (!settings.reportValidity()) return;
   showError();
   $('main').inert = true;
@@ -169,10 +166,8 @@ function showTrips() {
   const measured = codes.some(code => market.history[code].length > 1);
   $('#trips').innerHTML = `<h2>Beste bestemming</h2>
     <small>${measured ? 'De voorraad bij aankomst volgt uit de verkoop sinds je vorige berekeningen.' : 'Tik over enkele minuten opnieuw op Bereken: dan is te zien hoe snel de voorraad daalt.'}</small>
-    <div class="result"></div><h2>Interessante artikelen</h2><div class="result"></div>`;
-  const [tripTable, offerTable] = document.querySelectorAll('#trips .result');
-  showTable(tripTable, TRIP_COLUMNS, trips, tripSort);
-  showTable(offerTable, OFFER_COLUMNS, trips.flatMap(trip => trip.offers), offerSort);
+    <div class="segments">${Object.entries(TRIP_ORDERS).map(([order, label]) => `<button type="button" data-order="${order}" aria-pressed="${order === tripOrder}">Winst ${label}</button>`).join('')}</div>
+    <div class="trips">${trips.toSorted((a, b) => b[tripOrder] - a[tripOrder]).map(tripHtml).join('')}</div>`;
 }
 
 function showPage() {
@@ -212,8 +207,14 @@ travel.onsubmit = event => {
     showTrips();
   });
 };
-travel.mode.onchange = () => { travel.capacity.value = MODES[travel.mode.value].capacity; };
-travel.onchange = () => {
+$('#trips').onclick = event => {
+  const button = event.target.closest('[data-order]');
+  if (!button) return;
+  tripOrder = button.dataset.order;
+  showTrips();
+};
+travel.onchange = event => {
+  if (event.target.name === 'mode') travel.capacity.value = MODES[travel.mode.value].capacity;
   localStorage.setItem('torn:travel', JSON.stringify(Object.fromEntries(new FormData(travel))));
   showError();
   try {
@@ -226,8 +227,9 @@ travel.onchange = () => {
 settings.key.value = localStorage.getItem('torn:key') ?? '';
 settings.attackKey.value = localStorage.getItem('torn:attackKey') ?? '';
 settings.scouter.checked = Boolean(localStorage.getItem('torn:scouter'));
+$('#keys').open = !settings.key.value;
 $('#faction').faction.value = localStorage.getItem('torn:faction') ?? '';
-travel.mode.innerHTML = Object.entries(MODES).map(([value, { name }]) => `<option value="${value}">${name}</option>`).join('');
+$('#modes').innerHTML = Object.entries(MODES).map(([value, { name }]) => `<label><input type="radio" name="mode" value="${value}">${name}</label>`).join('');
 const saved = JSON.parse(localStorage.getItem('torn:travel')) ?? { mode: 'standard', capacity: MODES.standard.capacity, budget: '', fee: 'on' };
 travel.mode.value = saved.mode;
 travel.capacity.value = saved.capacity;
