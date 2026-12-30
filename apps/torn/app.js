@@ -42,12 +42,11 @@ function statusHtml({ status, last_action }) {
 }
 
 const MEMBER_COLUMNS = [
-  { label: 'Speler', value: row => row.name, html: row => esc(row.name) },
-  { label: 'Level', value: row => row.level, html: row => num(row.level), descending: true },
+  { label: 'Speler', value: row => row.name, html: row => `<a href="https://www.torn.com/profiles.php?XID=${Number(row.id)}" target="_blank" rel="noopener noreferrer">${esc(row.name)}</a>` },
+  { label: 'Level', value: row => row.level, html: row => num(row.level) },
   { label: 'Battle stats (schatting)', value: row => row.stats, html: row => row.stats == null ? '–' : num(row.stats), descending: true },
   { label: 'Slaagkans (schatting)', value: row => row.chance, html: row => row.chance == null ? '–' : `${row.chance}%`, descending: true },
   { label: 'Status', value: row => row.status.state === 'Okay' ? 0 : row.status.until ?? Infinity, html: statusHtml },
-  { label: 'Profiel', html: row => `<a href="https://www.torn.com/profiles.php?XID=${Number(row.id)}" target="_blank" rel="noopener noreferrer">Open profiel</a>` },
 ];
 
 const TRIP_COLUMNS = [
@@ -74,14 +73,14 @@ const OFFER_COLUMNS = [
 
 const settings = $('#settings');
 const travel = $('#travel');
-const memberSort = { column: 1, descending: true };
+const memberSort = { column: 1, descending: false };
 const tripSort = { column: 2, descending: true };
 const offerSort = { column: 2, descending: true };
 const SNAPSHOT_SECONDS = 3 * 3600;
 const MAX_SNAPSHOTS = 20;
 let market;
 let learned;
-let onlyAttackable = false;
+let onlyAttackable = true;
 
 function showError(message = '') {
   $('#error').textContent = message;
@@ -188,9 +187,11 @@ settings.onchange = () => {
 };
 $('#faction').onsubmit = event => {
   event.preventDefault();
+  const text = event.target.faction.value.trim();
+  localStorage.setItem('torn:faction', text);
   run(async key => {
     $('#members').innerHTML = '';
-    const factions = await api.findFactions(key, event.target.faction.value.trim());
+    const factions = await api.findFactions(key, text);
     if (!factions.length) throw new Error('Geen factie gevonden.');
     if (factions.length === 1) return showFaction(key, factions[0]);
     $('#matches').innerHTML = factions.map(({ id, name, members }) => `<button type="button">${esc(name)} [${Number(id)}], ${num(members)} leden</button>`).join('');
@@ -221,6 +222,7 @@ travel.onchange = () => {
 settings.key.value = localStorage.getItem('torn:key') ?? '';
 settings.attackKey.value = localStorage.getItem('torn:attackKey') ?? '';
 settings.scouter.checked = Boolean(localStorage.getItem('torn:scouter'));
+$('#faction').faction.value = localStorage.getItem('torn:faction') ?? '';
 travel.mode.innerHTML = Object.entries(MODES).map(([value, { name }]) => `<option value="${value}">${name}</option>`).join('');
 const saved = JSON.parse(localStorage.getItem('torn:travel')) ?? { mode: 'standard', capacity: MODES.standard.capacity, budget: '', fee: 'on' };
 travel.mode.value = saved.mode;

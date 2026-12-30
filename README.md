@@ -97,7 +97,7 @@ falen de controles die daarvan afhangen; pas dan de datums in de test aan.
 
 ## Torn War Assistant
 
-- Leest alleen gegevens en doet nooit iets in het spel; `Open profiel` opent enkel de profielpagina.
+- Leest alleen gegevens en doet nooit iets in het spel; een tik op een naam opent enkel de profielpagina.
 - **Sleutel:** een Torn API-sleutel van het niveau `Public Only`. Hij staat alleen in de browser
   (`localStorage`), nooit in de code.
 - **Battle stats en slaagkans** zijn schattingen op basis van FFScouter. Registreer je sleutel eerst op
