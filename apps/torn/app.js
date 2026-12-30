@@ -33,7 +33,7 @@ function memberHtml({ id, name, level, status, last_action, chance, atMost, stat
   const left = status.until ? minutesUntil(status.until) : 0;
   return `<article class="card member">
     <a href="https://www.torn.com/profiles.php?XID=${Number(id)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>
-    <span class="gain">Level ${num(level)}</span>
+    <span class="gain">Level ${num(level)}<button type="button" class="flag" data-flag="${Number(id)}" aria-pressed="${flagged.has(id)}" aria-label="Markeer ${esc(name)}">🚩</button></span>
     <span>${esc(status.description)}<small>${esc(last_action.status)}${left > 0 ? `, nog ${duration(left)}` : ''}</small></span>
     <span class="gain">${chance == null ? '' : `<strong>${atMost ? 'hoogstens ' : ''}${chance}% kans</strong>`}${stats == null ? '' : `<small>${num(stats)} stats</small>`}${record ? `<small>${record.won} van ${record.fights} gewonnen</small>` : ''}</span>
     <button type="button" class="button-soft" data-life="${Number(id)}">${life ? `Leven ${num(life.current)} van ${num(life.maximum)}` : 'Toon leven'}</button></article>`;
@@ -100,6 +100,7 @@ const SNAPSHOT_SECONDS = 3 * 3600;
 const MAX_SNAPSHOTS = 20;
 let market;
 let learned;
+const flagged = new Set(JSON.parse(localStorage.getItem('torn:flags')));
 let onlyAttackable = true;
 let tripOrder = 'profit';
 let abroad = '';
@@ -205,6 +206,14 @@ async function showFaction(key, faction) {
     showRows();
   };
   $('#member-cards').onclick = event => {
+    const flag = event.target.closest('[data-flag]');
+    if (flag) {
+      const id = Number(flag.dataset.flag);
+      if (!flagged.delete(id)) flagged.add(id);
+      localStorage.setItem('torn:flags', JSON.stringify([...flagged]));
+      flag.setAttribute('aria-pressed', flagged.has(id));
+      return;
+    }
     const button = event.target.closest('[data-life]');
     if (!button) return;
     const row = rows.find(member => member.id === Number(button.dataset.life));

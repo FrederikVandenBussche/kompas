@@ -105,6 +105,8 @@ await test('Toon leven vraagt enkel dat lid op, blijft staan bij sorteren en haa
   button().click();await wait();const sent=requests.slice(start).map(u=>u.pathname+' '+u.searchParams.get('key')).join();order('chance');const first=button().textContent;
   answers['/v2/user/3/profile'].profile.life.current=100;button().click();await wait();const second=button().textContent;
   return before==='Toon leven'&&sent==='/v2/user/3/profile geheim'&&first==='Leven 250 van 5.000'&&second==='Leven 100 van 5.000'&&$('#members [data-life="1"]').textContent==='Toon leven'||[before,sent,first,second]`);
+await test('een vlaggetje markeert een speler, blijft staan bij verversen en gaat er met een tweede tik af', `const flags=()=>[...document.querySelectorAll('#members .flag[aria-pressed=true]')].map(e=>e.dataset.flag).join();const tap=id=>$('#members [data-flag="'+id+'"]').click();
+  tap(3);tap(1);tap(1);const marked=flags();$('#members .bar button').click();await wait();return marked==='3'&&flags()==='3'||[marked,flags()]`);
 await test('zonder FFScouter komt de slaagkans uit gewonnen gevechten, met een bovengrens als Torn de fair fight begrenst', `const fight=(id,result,fair_fight)=>({defender:{id},result,modifiers:{fair_fight}});
   const saved=answers['/v2/user/attacks'];answers['/v2/user/attacks']={attacks:[fight(1,'Lost',1),fight(3,'Mugged',2),fight(2,'Attacked',3)]};
   set('[name=scouter]',false);order('level');await search('7');const shown=chances();const lost=$('#members .member').textContent;
@@ -147,6 +149,7 @@ await cdp('Page.navigate', { url: `http://localhost:${PORT}/torn/#reizen` });
 await cdp('Page.reload');
 await sleep(800);
 await test('instellingen blijven bewaard', `return $('[name=key]').value==='geheim'&&$('[name=capacity]').value==='10'&&$('[name=scouter]').checked&&$('[name=faction]').value==='7'`);
+await test('het vlaggetje staat er nog na het herladen', `await search('7');return $('#members .flag[aria-pressed=true]')?.dataset.flag==='3'`);
 await test('je level staat er meteen bij het openen', `return $('#own-state').textContent.startsWith('Je bent level 23. Leven')`);
 await test('met een bewaarde sleutel is het sleutelveld dichtgeklapt', `return !$('#keys').open&&!$('[name=key]').checkVisibility()`);
 await shot('sleutel-dicht');

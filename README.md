@@ -106,6 +106,7 @@ falen de controles die daarvan afhangen; pas dan de datums in de test aan.
 - **Eigen gevechten:** met een tweede sleutel (`Limited Access`, alleen naar Torn) zie je je leven en energie,
   en schuift de slaagkans mee met je laatste 100 aanvallen. Zonder FFScouter komt de slaagkans uit de fair fight van je
   laatste gewonnen gevecht tegen dat lid. Torn begrenst die waarde op 3; dan staat er `hoogstens`.
+- **Vlaggetje:** markeert een speler. De app onthoudt dat in de browser, ook als die speler van factie wisselt.
 - **Slaagkans:** uit de fair fight volgt hoe sterk de tegenstander is tegenover jou; even sterk is 50%. De
   steilheid (`WIN_STEEPNESS`) is een eigen aanname, geen formule van Torn.
 - **Reisplanner:** voorraad en prijzen in het buitenland komen van Prometheus, verkoopwaarden van Torn.
