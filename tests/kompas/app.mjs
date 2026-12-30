@@ -26,6 +26,7 @@ const theme = value => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'p
 await cdp('Runtime.enable'); await cdp('Page.enable'); await size(390, 844, true); await theme('light');
 await cdp('Page.navigate', { url: 'http://localhost:5190/' }); await sleep(2500);
 await test('start renders', `return !!$('.tile')`);
+await test('start links to Torn', `const page=await fetch(byText('.link','Torn War Assistant').href).then(r=>r.text());return page.includes('<title>Torn War Assistant</title>')`);
 await test('log 5,2 km via sheet', `await click(byText('.tile','Fietsen'));$('[name=value]').value='5,2';await submit();return byText('.tile','Fietsen').textContent.includes('5,2')`);
 await test('quick value logs again', `await click(byText('.tile','Fietsen'));await click('[data-act=quickLog]');await w(150);return byText('.tile','Fietsen').textContent.includes('10,4')||byText('.tile','Fietsen').textContent`);
 await test('undo log', `await click('#toast button');await w(150);return byText('.tile','Fietsen').textContent.includes('5,2')`);

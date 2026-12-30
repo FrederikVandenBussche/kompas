@@ -332,7 +332,8 @@ const pages = {
           <div class="actions"><button class="primary" data-act="pickBackup">Back-up terugzetten</button></div></section>` : ''}
         ${offerBackupFile ? `<section class="card"><header><h2>Back-up</h2></header><p>Kies één keer waar je back-up komt. Daarna werkt Kompas dat bestand vanzelf bij.</p>
           <div class="actions"><button class="primary" data-act="createBackupFile">Plaats kiezen</button></div></section>` : ''}
-        ${tray}<div id="widgets" class="widgets ${ui.editing ? 'editing' : ''}">${cards.join('') || '<p class="empty">Leeg startscherm. Kies Indelen om widgets te plaatsen.</p>'}</div>`;
+        ${tray}<div id="widgets" class="widgets ${ui.editing ? 'editing' : ''}">${cards.join('') || '<p class="empty">Leeg startscherm. Kies Indelen om widgets te plaatsen.</p>'}</div>
+        <a class="link" href="torn/">Torn War Assistant</a>`;
     },
     ready() {
       if (!ui.editing) return;
